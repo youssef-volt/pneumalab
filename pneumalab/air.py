@@ -1,0 +1,117 @@
+"""Air in a cylinder: force, the gas spring, choked flow through the valve, and what it costs.
+
+Hydraulics with a compressible fluid is not a change of constants. The oil's bulk modulus is a
+property of the oil; the air's is the pressure itself times the ratio of specific heats, so the same
+cylinder is a spring whose stiffness falls as it empties, and the flow through the valve stops rising
+with pressure once the ratio across it passes the critical one - the flow chokes, and above that the
+mass flow depends on the upstream pressure alone.
+
+    F  = p A                      the same as any fluid
+    K  = gamma p                  the air's bulk modulus, not a constant
+    k  = K A^2 / V = gamma p A^2 / V
+    w  = sqrt(k / m)
+
+and the valve, which is where the speed limit is:
+
+    choked   (p2/p1 <= 0.528):  mdot = Cd A p1 sqrt(gamma/(R T)) (2/(gamma+1))^((gamma+1)/(2(gamma-1)))
+    subsonic (p2/p1 >  0.528):  mdot = Cd A p1 sqrt(2 gamma/((gamma-1) R T) ((p2/p1)^(2/gamma) -
+                                       (p2/p1)^((gamma+1)/gamma)))
+
+Everything here is closed form and every constant is a plausible value for a small air cylinder, not a
+measurement.
+"""
+import math
+
+#: air at 20 C
+R_AIR = 287.05
+GAMMA = 1.4
+T_K = 293.15
+
+#: the critical pressure ratio, (2/(gamma+1))^(gamma/(gamma-1))
+CRITICAL_RATIO = (2.0 / (GAMMA + 1.0)) ** (GAMMA / (GAMMA - 1.0))
+
+#: a small cylinder: 32 mm bore, 12 mm rod, 200 mm stroke
+BORE_M = 0.032
+ROD_M = 0.012
+STROKE_M = 0.200
+DEAD_M = 0.010
+
+#: shop air
+SUPPLY_PA = 6.0e5
+
+
+def piston_area_m2(bore_m: float = BORE_M, rod_m: float = 0.0) -> float:
+    if bore_m <= 0.0:
+        raise ValueError("a bore is positive")
+    if rod_m < 0.0 or rod_m >= bore_m:
+        raise ValueError("a rod is between nothing and the bore")
+    return 0.25 * math.pi * (bore_m ** 2 - rod_m ** 2)
+
+
+def force_n(pressure_pa: float, area_m2: float) -> float:
+    return pressure_pa * area_m2
+
+
+def bulk_modulus_pa(pressure_pa: float, gamma: float = GAMMA) -> float:
+    """The air's own bulk modulus: gamma times the pressure, so it is not a property of the gas alone.
+
+    This is the whole difference from hydraulics. An oil's bulk modulus is a number; the air's is the
+    pressure it is at, so a cylinder that is emptying gets softer as it empties.
+    """
+    return gamma * pressure_pa
+
+
+def stiffness_n_per_m(area_m2: float, volume_m3: float, pressure_pa: float,
+                      gamma: float = GAMMA) -> float:
+    if volume_m3 <= 0.0:
+        raise ValueError("a trapped volume is positive")
+    return bulk_modulus_pa(pressure_pa, gamma) * area_m2 ** 2 / volume_m3
+
+
+def natural_hz(stiffness_n_per_m: float, mass_kg: float) -> float:
+    if mass_kg <= 0.0:
+        raise ValueError("a mass is positive")
+    return math.sqrt(stiffness_n_per_m / mass_kg) / (2.0 * math.pi)
+
+
+def valve_mass_flow_kg_s(upstream_pa: float, downstream_pa: float, area_m2: float,
+                         cd: float = 0.8, t_k: float = T_K, gamma: float = GAMMA) -> float:
+    """Mass flow through the valve, choked or not - which is the speed limit a pneumatic axis has."""
+    if upstream_pa <= 0.0 or area_m2 <= 0.0 or downstream_pa < 0.0:
+        return 0.0
+    ratio = min(downstream_pa / upstream_pa, 1.0)
+    critical = (2.0 / (gamma + 1.0)) ** (gamma / (gamma - 1.0))
+    if ratio <= critical:
+        return (cd * area_m2 * upstream_pa
+                * math.sqrt(gamma / (R_AIR * t_k))
+                * (2.0 / (gamma + 1.0)) ** ((gamma + 1.0) / (2.0 * (gamma - 1.0))))
+    term = ratio ** (2.0 / gamma) - ratio ** ((gamma + 1.0) / gamma)
+    return cd * area_m2 * upstream_pa * math.sqrt(2.0 * gamma / ((gamma - 1.0) * R_AIR * t_k) * term)
+
+
+def valve_flow_m3_s(upstream_pa: float, downstream_pa: float, area_m2: float,
+                    cd: float = 0.8, t_k: float = T_K) -> float:
+    """The same flow as a volume at the upstream state, which is what a speed follows from."""
+    mdot = valve_mass_flow_kg_s(upstream_pa, downstream_pa, area_m2, cd, t_k)
+    rho = upstream_pa / (R_AIR * t_k)
+    return mdot / rho if rho > 0 else 0.0
+
+
+def piston_speed_m_s(upstream_pa: float, downstream_pa: float, valve_area_m2: float,
+                     piston_area_m2_: float, cd: float = 0.8, t_k: float = T_K) -> float:
+    """The speed the valve allows: the volume flow it passes, over the piston's area."""
+    if piston_area_m2_ <= 0.0:
+        raise ValueError("a piston area is positive")
+    return valve_flow_m3_s(upstream_pa, downstream_pa, valve_area_m2, cd, t_k) / piston_area_m2_
+
+
+def specific_energy_j_per_m3(pressure_pa: float) -> float:
+    """What a cubic metre of free air at this pressure costs to make, isothermal compression.
+
+    ``W/V_atm = p ln(p/p_atm)`` for isothermal compression, which is the idealised number every air
+    system is measured against; a real compressor is 50-70% efficient on top of it.
+    """
+    p_atm = 1.01325e5
+    if pressure_pa <= p_atm:
+        return 0.0
+    return pressure_pa * math.log(pressure_pa / p_atm)

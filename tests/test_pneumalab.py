@@ -1,0 +1,89 @@
+"""Every check this repository runs. No pytest: python3 tests/test_pneumalab.py"""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import bench
+from pneumalab import air as A
+
+ran = [0]
+
+
+def check(name, cond, detail=""):
+    ran[0] += 1
+    if not cond:
+        raise SystemExit("FAIL %s %s" % (name, detail))
+    print("ok  ", name)
+
+
+readme = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "README.md")).read()
+
+# --- the same two multiplications as any fluid
+a_full = A.piston_area_m2(0.032, 0.0)
+a_ann = A.piston_area_m2(0.032, 0.012)
+check("the bore area is pi d^2/4 and the annulus is that less the rod",
+      abs(a_full - math.pi * 0.032 ** 2 / 4.0) < 1e-15
+      and abs(a_ann - (a_full - math.pi * 0.012 ** 2 / 4.0)) < 1e-15)
+check("force is pressure times area, exactly", abs(A.force_n(6e5, a_full) - 6e5 * a_full) < 1e-12)
+try:
+    A.piston_area_m2(0.032, 0.032)
+    check("a rod as wide as the bore is refused", False)
+except ValueError:
+    check("a rod as wide as the bore is refused", True)
+
+# --- the gas spring, which is the pressure
+check("the bulk modulus is gamma p, so it is the pressure and not a property of the gas",
+      abs(A.bulk_modulus_pa(6e5) - 1.4 * 6e5) < 1e-9)
+check("and the stiffness follows it: twice the pressure is twice the spring",
+      abs(A.stiffness_n_per_m(a_full, 1e-4, 12e5) / A.stiffness_n_per_m(a_full, 1e-4, 6e5) - 2.0)
+      < 1e-12)
+check("the frequency is sqrt(k/m)/2pi, so twice the mass is 1/sqrt(2) the frequency",
+      abs(A.natural_hz(1000.0, 2.0) / A.natural_hz(1000.0, 1.0) - 1.0 / math.sqrt(2.0)) < 1e-12)
+check("and the air spring is far softer than the same cylinder of oil",
+      A.stiffness_n_per_m(a_full, 1e-4, 6e5) < 1.6e9 * a_full ** 2 / 1e-4 / 100.0)
+
+# --- choked flow: the whole point of the section
+check("the critical ratio is the isentropic one, 0.528",
+      abs(A.CRITICAL_RATIO - (2.0 / 2.4) ** (1.4 / 0.4)) < 1e-15
+      and abs(A.CRITICAL_RATIO - 0.5283) < 1e-3)
+_choked = [A.valve_mass_flow_kg_s(6e5, p, 1e-6) for p in (1e5, 2e5, 3e5)]
+check("below the critical ratio the flow does not depend on the downstream pressure at all",
+      max(_choked) - min(_choked) < 1e-15, _choked)
+check("and above it the flow falls as the downstream pressure comes up",
+      A.valve_mass_flow_kg_s(6e5, 4.5e5, 1e-6) < _choked[0]
+      and A.valve_mass_flow_kg_s(6e5, 5.5e5, 1e-6) < A.valve_mass_flow_kg_s(6e5, 4.5e5, 1e-6))
+check("a choked valve passes twice the flow of half the area, and twice for twice the supply",
+      abs(A.valve_mass_flow_kg_s(6e5, 1e5, 2e-6) / A.valve_mass_flow_kg_s(6e5, 1e5, 1e-6) - 2.0) < 1e-12
+      and abs(A.valve_mass_flow_kg_s(12e5, 1e5, 1e-6) / A.valve_mass_flow_kg_s(6e5, 1e5, 1e-6) - 2.0)
+      < 1e-12)
+check("no supply, no area or no pressure difference passes nothing",
+      A.valve_mass_flow_kg_s(0.0, 0.0, 1e-6) == 0.0
+      and A.valve_mass_flow_kg_s(6e5, 1e5, 0.0) == 0.0
+      and A.valve_mass_flow_kg_s(6e5, 6e5, 1e-6) == 0.0)
+check("the piston speed is the valve's volume flow over the piston's area",
+      abs(A.piston_speed_m_s(6e5, 1e5, 1e-6, a_full)
+          - A.valve_flow_m3_s(6e5, 1e5, 1e-6) / a_full) < 1e-15)
+
+# --- the energy
+check("the compression energy is p ln(p/p_atm) per cubic metre, and nothing at atmospheric",
+      abs(A.specific_energy_j_per_m3(6e5) - 6e5 * math.log(6e5 / 1.01325e5)) < 1e-9
+      and A.specific_energy_j_per_m3(1.0e5) == 0.0)
+check("it grows faster than the pressure does, which is why shop air is priced by the cubic metre",
+      A.specific_energy_j_per_m3(12e5) > 2.0 * A.specific_energy_j_per_m3(6e5))
+
+# --- the README carries the tables the code produces
+for _name, _block in (("force", bench.force_markdown(bench.force_rows())),
+                      ("spring", bench.spring_markdown(bench.spring_rows())),
+                      ("flow", bench.flow_markdown(bench.flow_rows())),
+                      ("energy", bench.energy_markdown(bench.energy_rows()))):
+    for _line in _block.splitlines():
+        if _line.startswith("|"):
+            check("the README quotes the %s table" % _name, _line in readme, _line)
+
+check("the README states the number of checks this file runs",
+      ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
+
+print("all %d checks passed" % ran[0])
