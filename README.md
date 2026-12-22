@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 55 checks
+python3 tests/test_pneumalab.py        # 61 checks
 ```
 
 ## Force
@@ -204,6 +204,52 @@ resistance and the friction in the seal, not by the air, which is why the Limits
 pneumatic cannot hold a position without closing the valve is a statement about exactly this
 difference: 11.4 kN/m against nothing.
 
+## What a shut cylinder does about holding a position
+
+Two sentences in the Limits meet here. One says leakage past the piston seal is absent, "which is what
+makes a shut cylinder drift rather than hold". The other says a pneumatic axis "cannot do that without
+closing the valve, because both chambers are compressible and the load is free to move". Both are true,
+and together they are not enough: closing the valve is the only thing a pneumatic axis can do about
+position, and the seal then decides how long the position lasts.
+
+A clearance is an annulus, and at the clearances a seal runs at the flow in it is viscous rather than
+inertial, so it is the annular Hagen-Poiseuille form,
+
+```
+Q = pi D h^3 dp / (12 mu L)
+```
+
+with `h` the radial clearance, `L` the seal's length and `mu` air's viscosity, 1.82e-5 Pa s at 20 C.
+It is cubic in the clearance, which is the whole of the table.
+
+<!-- leak:start -->
+| radial clearance | pressure | leak | drift | seconds to move 10 mm |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 um | 1 bar | 37 mm3/s | 165 mm/h | 218.4 s |
+| 2 um | 4 bar | 147 mm3/s | 659 mm/h | 54.6 s |
+| 2 um | 8 bar | 295 mm3/s | 1319 mm/h | 27.3 s |
+| 5 um | 1 bar | 575 mm3/s | 2576 mm/h | 14.0 s |
+| 5 um | 4 bar | 2302 mm3/s | 10302 mm/h | 3.5 s |
+| 5 um | 8 bar | 4603 mm3/s | 20604 mm/h | 1.7 s |
+| 10 um | 1 bar | 4603 mm3/s | 20604 mm/h | 1.7 s |
+| 10 um | 4 bar | 18412 mm3/s | 82418 mm/h | 0.4 s |
+| 10 um | 8 bar | 36825 mm3/s | 164835 mm/h | 0.2 s |
+| 20 um | 1 bar | 36825 mm3/s | 164835 mm/h | 0.2 s |
+| 20 um | 4 bar | 147298 mm3/s | 659341 mm/h | 0.1 s |
+| 20 um | 8 bar | 294596 mm3/s | 1318681 mm/h | 0.0 s |
+
+The leak is cubic in the clearance, so the table is not a gentle one: a 2 um gap at 4 bar
+drifts 659 mm/h and covers 10 mm in 55 seconds, and a 20 um gap - a worn seal, not a failed
+one - covers the same 10 mm in 0.1 seconds. The 5 um row at 8 bar and the 10 um row at 1 bar
+are the same number, which is the cube showing itself: eight times the clearance is eight
+times the leak at a eighth of the pressure. Closing the valve fixes the pressure and the
+seal then empties the cylinder anyway, which is the answer to the Limits' second sentence: a
+pneumatic axis does not hold a position with a shut valve, it holds it for as long as the
+seal allows. That this is a plain annulus makes every number here an upper bound - a lip
+seal is not one, and its leak is smaller by orders of magnitude - but the shape of the
+answer does not depend on the coefficient.
+<!-- leak:end -->
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -217,9 +263,11 @@ difference: 11.4 kN/m against nothing.
 - **Two volumes, and a spring only with the ports shut.** Both chambers are in now
   (`two_chamber_stiffness_n_per_m`, the section above), with both ports shut: they are springs in
   parallel, 11.4 kN/m at the supply against the single-chamber 2.77, and a hundred newtons of extra
-  load moves the piston 8.8 mm. What is still absent is the other half of holding a position -
-  leakage past the piston seal, which is what makes a shut cylinder drift rather than hold - along
-  with cushioning at the end of the stroke and the volume of the hose. And every stiffness here is a
+  load moves the piston 8.8 mm. Leakage past the piston seal is in now (`seal_leak_m3_s`, the section
+  below): a 2 um gap at 4 bar drifts 659 mm/h and covers 10 mm in 55 s, and the leak is cubic in the
+  clearance - so a shut cylinder holds a position for as long as its seal allows and no longer. What
+  is still absent is cushioning at the end of the stroke and the volume of the hose, and the clearance
+  here is a plain annulus rather than a lip seal, which makes every number an upper bound. And every stiffness here is a
   closed-port one: with the valve open the supply fixes the chamber pressure and there is no gas
   spring left. No differential cylinder. Friction is in (`friction_rows`, the section above), as a
   breakaway force plus a fraction of the force being held: the cylinder delivers 45% of its

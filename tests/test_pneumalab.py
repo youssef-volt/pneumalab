@@ -155,6 +155,27 @@ check("the README quotes the two-chamber table",
       all(line in readme for line in bench.two_chamber_markdown(_two).splitlines()
           if line.startswith("|")))
 
+# --- what a shut cylinder does about holding a position -------------------------------------
+_leak = bench.leak_rows()
+check("the leak is cubic in the clearance: eight times the gap is eight times the leak at the same dp",
+      abs(_leak[2]["leak_mm3_s"] / _leak[0]["leak_mm3_s"] - 8.0) < 1e-9,
+      _leak[2]["leak_mm3_s"] / _leak[0]["leak_mm3_s"])
+check("and linear in the pressure",
+      abs(_leak[1]["leak_mm3_s"] / _leak[0]["leak_mm3_s"] - 4.0) < 1e-9,
+      _leak[1]["leak_mm3_s"] / _leak[0]["leak_mm3_s"])
+check("the 5 um row at 8 bar and the 10 um row at 1 bar are the same leak",
+      abs([r for r in _leak if r["clearance_um"] == 5 and r["pressure_bar"] == 8][0]["leak_mm3_s"]
+          - [r for r in _leak if r["clearance_um"] == 10 and r["pressure_bar"] == 1][0]["leak_mm3_s"]) < 1e-6)
+check("a 2 um gap at 4 bar covers 10 mm in under a minute",
+      [r for r in _leak if r["clearance_um"] == 2 and r["pressure_bar"] == 4][0]["seconds_per_10mm"] < 60.0,
+      [r for r in _leak if r["clearance_um"] == 2 and r["pressure_bar"] == 4][0]["seconds_per_10mm"])
+check("every row drifts, which is the point: a shut valve does not hold a position",
+      all(r["drift_mm_per_h"] > 0.0 for r in _leak))
+check("the README quotes the leak table, row for row",
+      all(ln in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                  "README.md")).read()
+          for ln in bench.leak_markdown(_leak).splitlines() if ln.startswith("|")))
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

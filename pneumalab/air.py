@@ -119,6 +119,34 @@ def specific_energy_j_per_m3(pressure_pa: float) -> float:
     return pressure_pa * math.log(pressure_pa / p_atm)
 
 
+#: air's dynamic viscosity at 20 C, Pa s. A supplied value like every other one here.
+MU_AIR_PA_S = 1.82e-5
+
+
+def seal_leak_m3_s(bore_m: float, clearance_m: float, length_m: float, dp_pa: float,
+                   mu_pa_s: float = MU_AIR_PA_S) -> float:
+    """Volumetric leak past the piston seal, m3/s at the downstream pressure.
+
+    A clearance is an annulus, and at the clearances a seal runs at the flow in it is viscous rather
+    than inertial, so it is the annular form of Hagen-Poiseuille::
+
+        Q = pi D h^3 dp / (12 mu L)
+
+    with ``h`` the radial clearance and ``L`` the seal's length. It is cubic in the clearance, which
+    is the whole of it: halving the gap divides the leak by eight.
+    """
+    if clearance_m <= 0.0 or length_m <= 0.0:
+        raise ValueError("a clearance and a seal length are positive")
+    return math.pi * bore_m * clearance_m ** 3 * dp_pa / (12.0 * mu_pa_s * length_m)
+
+
+def drift_mm_per_h(leak_m3_s: float, area_m2: float) -> float:
+    """What a leak does to a shut cylinder: the piston speed it makes, mm per hour."""
+    if area_m2 <= 0.0:
+        raise ValueError("an area is positive")
+    return 1000.0 * leak_m3_s / area_m2 * 3600.0
+
+
 def two_chamber_stiffness_n_per_m(area_a_m2: float, volume_a_m3: float, pressure_a_pa: float,
                                   area_b_m2: float, volume_b_m3: float, pressure_b_pa: float,
                                   gamma: float = GAMMA) -> float:

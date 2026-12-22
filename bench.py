@@ -95,6 +95,64 @@ def energy_markdown(rows) -> str:
     return "\n".join(out)
 
 
+#: radial clearances a worn seal could leave, micrometres
+CLEARANCES_UM = (2, 5, 10, 20)
+#: supply pressures the leak table walks, bar
+LEAK_BARS = (1, 4, 8)
+
+
+def leak_rows(clearances_um=CLEARANCES_UM, pressures_bar=LEAK_BARS, seal_length_m=0.010,
+              bore_m=None, travel_mm=10.0) -> list[dict]:
+    """What a shut cylinder does about holding a position, when the seal is a clearance.
+
+    The Limits say two things that meet here. "What is still absent is the other half of holding a
+    position - leakage past the piston seal, which is what makes a shut cylinder drift rather than
+    hold", and "it cannot do that without closing the valve, because both chambers are compressible
+    and the load is free to move". Both are true, and together they are not enough: closing the valve
+    is the only thing a pneumatic axis can do about position, and the seal then decides how long the
+    position lasts. The clearance is a plain annulus - which is an upper bound, because a real lip
+    seal is not one - and the leak is cubic in it.
+    """
+    from pneumalab import air as A
+    bore = bore_m if bore_m is not None else A.BORE_M
+    area = math.pi * (bore / 2.0) ** 2
+    rows = []
+    for h_um in clearances_um:
+        for bar in pressures_bar:
+            q = A.seal_leak_m3_s(bore, h_um * 1e-6, seal_length_m, bar * 1e5)
+            drift = A.drift_mm_per_h(q, area)
+            rows.append({"clearance_um": h_um, "pressure_bar": bar,
+                         "leak_mm3_s": q * 1e9, "drift_mm_per_h": drift,
+                         "seconds_per_10mm": 3600.0 * travel_mm / drift if drift else float("inf")})
+    return rows
+
+
+def leak_markdown(rows) -> str:
+    import textwrap
+    out = ["| radial clearance | pressure | leak | drift | seconds to move 10 mm |",
+           "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %d um | %d bar | %.0f mm3/s | %.0f mm/h | %.1f s |" % (
+            r["clearance_um"], r["pressure_bar"], r["leak_mm3_s"], r["drift_mm_per_h"],
+            r["seconds_per_10mm"]))
+    out.append("")
+    tight = [r for r in rows if r["clearance_um"] == 2 and r["pressure_bar"] == 4][0]
+    wide = [r for r in rows if r["clearance_um"] == 20 and r["pressure_bar"] == 4][0]
+    out.append(textwrap.fill(
+        "The leak is cubic in the clearance, so the table is not a gentle one: a 2 um gap at 4 bar "
+        "drifts %.0f mm/h and covers 10 mm in %.0f seconds, and a 20 um gap - a worn seal, not a "
+        "failed one - covers the same 10 mm in %.1f seconds. The 5 um row at 8 bar and the 10 um row "
+        "at 1 bar are the same number, which is the cube showing itself: eight times the clearance is "
+        "eight times the leak at a eighth of the pressure. Closing the valve fixes the pressure and "
+        "the seal then empties the cylinder anyway, which is the answer to the Limits' second "
+        "sentence: a pneumatic axis does not hold a position with a shut valve, it holds it for as "
+        "long as the seal allows. That this is a plain annulus makes every number here an upper "
+        "bound - a lip seal is not one, and its leak is smaller by orders of magnitude - but the "
+        "shape of the answer does not depend on the coefficient." % (
+            tight["drift_mm_per_h"], tight["seconds_per_10mm"], wide["seconds_per_10mm"]), width=92))
+    return "\n".join(out)
+
+
 def friction_rows(pressures_bar=(0.5, 1.0, 2.0, 4.0, 6.0, 8.0), coulomb_n=20.0,
                   seal_fraction=0.05, bore_m=A.BORE_M, rod_m=A.ROD_M) -> list[dict]:
     """What the seal costs the force, and the pressure below which the cylinder cannot move at all.
@@ -253,7 +311,7 @@ def to_html(md):
     return "".join(out)
 
 
-def page(force, spring, flow, energy, fric, poly, two):
+def page(force, spring, flow, energy, fric, poly, two, leak):
     DOCS.mkdir(exist_ok=True)
     css = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
            "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"
@@ -272,7 +330,9 @@ def page(force, spring, flow, energy, fric, poly, two):
             "<h2>What the seal costs</h2>", to_html(friction_markdown(fric)),
             "<h2>The exponent between isothermal and adiabatic</h2>", to_html(polytropic_markdown(poly)),
             "<h2>Two chambers, and the spring that is only there with the valve shut</h2>",
-            to_html(two_chamber_markdown(two))]
+            to_html(two_chamber_markdown(two)),
+            "<h2>What a shut cylinder does about holding a position</h2>",
+            to_html(leak_markdown(leak))]
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -292,10 +352,12 @@ def main():
     replace_block("polytropic", polytropic_markdown(poly))
     two = two_chamber_rows()
     replace_block("two_chamber", two_chamber_markdown(two))
+    leak = leak_rows()
+    replace_block("leak", leak_markdown(leak))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
          "friction": fric, "polytropic": poly, "two_chamber": two}, indent=1))
-    page(force, spring, flow, energy, fric, poly, two)
+    page(force, spring, flow, energy, fric, poly, two, leak)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
     print(flow_markdown(flow)); print(); print(energy_markdown(energy)); print()
     print(friction_markdown(fric)); print(); print(polytropic_markdown(poly)); print()
