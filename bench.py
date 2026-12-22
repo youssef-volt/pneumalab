@@ -1,5 +1,6 @@
 """Every number in the README, computed here: python3 bench.py rewrites the tables and the page."""
 import json
+import math
 import pathlib
 
 from pneumalab import air as A
@@ -136,6 +137,54 @@ def friction_markdown(rows, coulomb_n=20.0, seal_fraction=0.05) -> str:
     return "\n".join(out)
 
 
+EXPONENTS = (1.0, 1.1, 1.2, 1.3, 1.4)
+
+
+def polytropic_rows(exponents=EXPONENTS, pressure_bar=6.0, mass_kg=20.0,
+                    bore_m=A.BORE_M, dead_m=A.DEAD_M, stroke_m=A.STROKE_M,
+                    start_fraction=0.5) -> list[dict]:
+    """The exponent between the two cases the Limits name, on the cylinder's own numbers.
+
+    The Limits say the model is isothermal, that a real cylinder sits somewhere between isothermal and
+    adiabatic, and which way the two cases err. The gas spring is `n p A^2 / V` with `n` the exponent,
+    so it is a straight line in `n`; the work of expanding a trapped volume and the work of making the
+    air are not, and they are what the claim is about.
+
+    The trapped volume starts at `start_fraction` of the stroke and the rod runs to the end of it, and
+    the compression cost is per cubic metre of free air at atmospheric, single stage, no intercooling.
+    """
+    area = A.piston_area_m2(bore_m)
+    p_atm = 1.01325e5
+    p = pressure_bar * 1e5
+    v0 = area * (dead_m + start_fraction * stroke_m)
+    v1 = area * (dead_m + stroke_m)
+    rows = []
+    for n in exponents:
+        k = A.stiffness_n_per_m(area, v0, p, gamma=n)
+        if abs(n - 1.0) < 1e-12:
+            work = p * v0 * math.log(v1 / v0)
+            cost = p_atm * math.log(p / p_atm)
+        else:
+            work = p * v0 / (n - 1.0) * (1.0 - (v0 / v1) ** (n - 1.0))
+            cost = p_atm * n / (n - 1.0) * ((p / p_atm) ** ((n - 1.0) / n) - 1.0)
+        rows.append({"exponent": n, "stiffness_n_per_m": k,
+                     "frequency_hz": A.natural_hz(k, mass_kg),
+                     "expansion_j": work, "cost_j_per_m3_free": cost})
+    return rows
+
+
+def polytropic_markdown(rows) -> str:
+    out = ["| exponent n | gas spring | frequency, 20 kg | work from one expansion | work to make the air |",
+           "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f%s | %.1f kN/m | %.1f Hz | %.1f J | %.0f kJ/m3 |" % (
+            r["exponent"], " (isothermal)" if abs(r["exponent"] - 1.0) < 1e-12
+            else (" (adiabatic)" if abs(r["exponent"] - 1.4) < 1e-12 else ""),
+            r["stiffness_n_per_m"] / 1e3, r["frequency_hz"], r["expansion_j"],
+            r["cost_j_per_m3_free"] / 1e3))
+    return "\n".join(out)
+
+
 def replace_block(name, text):
     path = HERE / "README.md"
     if not path.exists():
@@ -164,7 +213,7 @@ def to_html(md):
     return "".join(out)
 
 
-def page(force, spring, flow, energy):
+def page(force, spring, flow, energy, fric, poly):
     DOCS.mkdir(exist_ok=True)
     css = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
            "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"
@@ -179,7 +228,9 @@ def page(force, spring, flow, energy):
             "<h2>Force</h2>", to_html(force_markdown(force)),
             "<h2>The gas spring, which is the pressure</h2>", to_html(spring_markdown(spring)),
             "<h2>The valve chokes</h2>", to_html(flow_markdown(flow)),
-            "<h2>What the air costs</h2>", to_html(energy_markdown(energy))]
+            "<h2>What the air costs</h2>", to_html(energy_markdown(energy)),
+            "<h2>What the seal costs</h2>", to_html(friction_markdown(fric)),
+            "<h2>The exponent between isothermal and adiabatic</h2>", to_html(polytropic_markdown(poly))]
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -195,9 +246,12 @@ def main():
     replace_block("energy", energy_markdown(energy))
     fric = friction_rows()
     replace_block("friction", friction_markdown(fric))
+    poly = polytropic_rows()
+    replace_block("polytropic", polytropic_markdown(poly))
     (RES / "bench.json").write_text(json.dumps(
-        {"force": force, "spring": spring, "flow": flow, "energy": energy}, indent=1))
-    page(force, spring, flow, energy)
+        {"force": force, "spring": spring, "flow": flow, "energy": energy,
+         "friction": fric, "polytropic": poly}, indent=1))
+    page(force, spring, flow, energy, fric, poly)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
     print(flow_markdown(flow)); print(); print(energy_markdown(energy))
 

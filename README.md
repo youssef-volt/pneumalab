@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 45 checks
+python3 tests/test_pneumalab.py        # 49 checks
 ```
 
 ## Force
@@ -127,14 +127,48 @@ pressure it runs at. And the pressure where the delivered force reaches zero is
 `coulomb / (A (1 - fraction))`, 0.26 bar here, which is a property of the seal and the bore and not of
 the load: no amount of load, and no amount of air, makes a cylinder move below it.
 
-## Limits
+## The exponent between the two cases, and which way they err
+
+The Limits call the model isothermal, say a real cylinder sits between isothermal and adiabatic, and
+claim that isothermal is the optimistic case for the force and the pessimistic one for the energy. The
+first half is right and the second is not, and this is the table that says so. The gas spring is
+`n p A^2 / V` with `n` the polytropic exponent, so it is a straight line in `n`; the work of expanding
+a trapped volume and the work of making the air are not.
+
+<!-- polytropic:start -->
+| exponent n | gas spring | frequency, 20 kg | work from one expansion | work to make the air |
+| ---: | ---: | ---: | ---: | ---: |
+| 1.0 (isothermal) | 4.4 kN/m | 2.4 Hz | 34.3 J | 180 kJ/m3 |
+| 1.1 | 4.8 kN/m | 2.5 Hz | 33.2 J | 196 kJ/m3 |
+| 1.2 | 5.3 kN/m | 2.6 Hz | 32.2 J | 210 kJ/m3 |
+| 1.3 | 5.7 kN/m | 2.7 Hz | 31.2 J | 223 kJ/m3 |
+| 1.4 (adiabatic) | 6.1 kN/m | 2.8 Hz | 30.2 J | 235 kJ/m3 |
+<!-- polytropic:end -->
+
+The spring goes up 38% from one end to the other - 4.4 to 6.1 kN/m, 2.4 to 2.8 Hz on 20 kg - and that
+is the optimistic-for-force half: at `n = 1` the chamber the piston is compressing pushes back less
+than a real one does, so the model flatters the useful force. The energy goes the other way from what
+the Limits say. One expansion of the last half-stroke delivers 34.3 J at `n = 1` and 30.2 J at
+`n = 1.4`, and making the air costs 180 kJ per cubic metre of free air isothermally against 235
+adiabatically: in both cases the isothermal column is the *larger* work out and the *smaller* cost in,
+so the isothermal model is optimistic for the energy as well, not pessimistic. A real cylinder sits
+between the two rows, which means its spring is up to 38% stiffer than this file's, its expansion
+delivers up to 12% less, and its air costs up to 30% more to make.
+
+The last column is per cubic metre of free air at atmospheric, single stage with no intercooling,
+which is the number compressor datasheets are quoted in; the energy section's table is per cubic metre
+at pressure, so the two differ by the pressure ratio and are not to be compared directly.
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
   supply pressure, temperature and valve area are all supplied values.
 - **Isothermal, ideal gas.** The cylinder is treated as being at one temperature throughout, so the
-  compression and expansion are isothermal rather than adiabatic - which is the optimistic case for the
-  force and the pessimistic one for the energy, and a real cylinder is somewhere between the two.
+  compression and expansion are isothermal rather than adiabatic, and a real cylinder is somewhere
+  between the two. The exponent is priced now (`polytropic_rows`, the section above), and it corrects
+  what this bullet used to claim: isothermal is optimistic for the force *and* for the energy. Going
+  to `n = 1.4` stiffens the gas spring 38% (4.4 to 6.1 kN/m, 2.4 to 2.8 Hz on 20 kg), takes 12% off
+  the work one expansion delivers, and adds 30% to the cost of making the air.
 - **One volume, one pressure.** No differential cylinder, no cushioning, no hose volume and no
   leakage past the seal. Friction is in now (`friction_rows`, the section above), as a breakaway
   force plus a fraction of the force being held: the cylinder delivers 45% of its theoretical force at

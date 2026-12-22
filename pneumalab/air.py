@@ -106,10 +106,12 @@ def piston_speed_m_s(upstream_pa: float, downstream_pa: float, valve_area_m2: fl
 
 
 def specific_energy_j_per_m3(pressure_pa: float) -> float:
-    """What a cubic metre of free air at this pressure costs to make, isothermal compression.
+    """What a cubic metre of air at this pressure costs to make, isothermal compression.
 
-    ``W/V_atm = p ln(p/p_atm)`` for isothermal compression, which is the idealised number every air
-    system is measured against; a real compressor is 50-70% efficient on top of it.
+    ``W/V = p ln(p/p_atm)`` per cubic metre *at* the pressure, which is the idealised number every air
+    system is measured against; per cubic metre of free air the same compression costs
+    ``p_atm ln(p/p_atm)``, smaller by the pressure ratio, and a real compressor is 50-70% efficient on
+    top of either.
     """
     p_atm = 1.01325e5
     if pressure_pa <= p_atm:

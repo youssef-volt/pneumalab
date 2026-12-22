@@ -129,5 +129,92 @@
    "kwh_per_m3": 0.45917301225634555,
    "j_per_litre": 1653.0228441228442
   }
+ ],
+ "friction": [
+  {
+   "pressure_bar": 0.5,
+   "area_m2": 0.000804247719318987,
+   "theoretical_n": 40.21238596594935,
+   "friction_n": 22.010619298297467,
+   "useful_n": 18.201766667651885,
+   "delivered": 0.4526408028378271
+  },
+  {
+   "pressure_bar": 1.0,
+   "area_m2": 0.000804247719318987,
+   "theoretical_n": 80.4247719318987,
+   "friction_n": 24.021238596594934,
+   "useful_n": 56.40353333530377,
+   "delivered": 0.7013204014189135
+  },
+  {
+   "pressure_bar": 2.0,
+   "area_m2": 0.000804247719318987,
+   "theoretical_n": 160.8495438637974,
+   "friction_n": 28.04247719318987,
+   "useful_n": 132.80706667060753,
+   "delivered": 0.8256602007094567
+  },
+  {
+   "pressure_bar": 4.0,
+   "area_m2": 0.000804247719318987,
+   "theoretical_n": 321.6990877275948,
+   "friction_n": 36.08495438637974,
+   "useful_n": 285.61413334121505,
+   "delivered": 0.8878301003547283
+  },
+  {
+   "pressure_bar": 6.0,
+   "area_m2": 0.000804247719318987,
+   "theoretical_n": 482.54863159139217,
+   "friction_n": 44.12743157956961,
+   "useful_n": 438.4212000118226,
+   "delivered": 0.9085534002364857
+  },
+  {
+   "pressure_bar": 8.0,
+   "area_m2": 0.000804247719318987,
+   "theoretical_n": 643.3981754551896,
+   "friction_n": 52.169908772759484,
+   "useful_n": 591.2282666824301,
+   "delivered": 0.9189150501773641
+  }
+ ],
+ "polytropic": [
+  {
+   "exponent": 1.0,
+   "stiffness_n_per_m": 4386.805741739929,
+   "frequency_hz": 2.357107205246754,
+   "expansion_j": 34.323195894284616,
+   "cost_j_per_m3_free": 180216.28860975726
+  },
+  {
+   "exponent": 1.1,
+   "stiffness_n_per_m": 4825.486315913922,
+   "frequency_hz": 2.472154892948413,
+   "expansion_j": 33.2370177046407,
+   "cost_j_per_m3_free": 195603.9824007034
+  },
+  {
+   "exponent": 1.2,
+   "stiffness_n_per_m": 5264.166890087915,
+   "frequency_hz": 2.5820815735432134,
+   "expansion_j": 32.19642607626629,
+   "cost_j_per_m3_free": 209774.4231760353
+  },
+  {
+   "exponent": 1.3,
+   "stiffness_n_per_m": 5702.8474642619085,
+   "frequency_hz": 2.6875157097464593,
+   "expansion_j": 31.199273200295984,
+   "cost_j_per_m3_free": 222825.7256710673
+  },
+  {
+   "exponent": 1.4,
+   "stiffness_n_per_m": 6141.5280384359,
+   "frequency_hz": 2.788966856711752,
+   "expansion_j": 30.24351909216349,
+   "cost_j_per_m3_free": 234857.69244749477
+  }
  ]
 }

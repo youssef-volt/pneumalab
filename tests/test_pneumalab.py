@@ -99,6 +99,24 @@ check("the README quotes the friction table",
                                     "README.md")).read()
           for line in bench.friction_markdown(_fr).splitlines() if line.startswith("|")))
 
+_poly = bench.polytropic_rows()
+check("the gas spring is linear in the exponent: adiabatic is exactly gamma times isothermal",
+      abs(_poly[-1]["stiffness_n_per_m"] / _poly[0]["stiffness_n_per_m"] - 1.4) < 1e-12,
+      _poly[-1]["stiffness_n_per_m"] / _poly[0]["stiffness_n_per_m"])
+check("but the work is not: one expansion delivers less as the exponent rises, and the air costs "
+      "more to make - so isothermal is optimistic for the energy too",
+      all(a["expansion_j"] > b["expansion_j"] and a["cost_j_per_m3_free"] < b["cost_j_per_m3_free"]
+          for a, b in zip(_poly, _poly[1:])),
+      [(r["expansion_j"], r["cost_j_per_m3_free"]) for r in _poly])
+check("the isothermal row is p V ln(V1/V0) and the adiabatic cost is the textbook single-stage one",
+      abs(_poly[0]["expansion_j"] - 6e5 * 8.042e-4 * 0.110 * math.log(0.210 / 0.110)) < 0.05
+      and abs(_poly[-1]["cost_j_per_m3_free"] - 1.01325e5 * 3.5 * ((6e5 / 1.01325e5) ** (0.4 / 1.4)
+                                                                  - 1.0)) < 200.0,
+      (_poly[0]["expansion_j"], _poly[-1]["cost_j_per_m3_free"]))
+check("the README quotes the polytropic table",
+      all(line in readme for line in bench.polytropic_markdown(_poly).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 
