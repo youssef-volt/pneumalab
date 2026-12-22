@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 49 checks
+python3 tests/test_pneumalab.py        # 55 checks
 ```
 
 ## Force
@@ -159,6 +159,51 @@ The last column is per cubic metre of free air at atmospheric, single stage with
 which is the number compressor datasheets are quoted in; the energy section's table is per cubic metre
 at pressure, so the two differ by the pressure ratio and are not to be compared directly.
 
+## Two chambers, and the spring that is only there with the valve shut
+
+Every stiffness above is one chamber's. A double-acting cylinder has two, and the piston is the wall
+between them: move it by `x` and one chamber loses `A1 x` while the other gains `A2 x`, so their
+pressures move in opposite directions and both of them push the piston back. The two gas springs are
+in parallel and they add,
+
+```
+k = n p1 A1^2 / V1 + n p2 A2^2 / V2
+```
+
+which is `two_chamber_stiffness_n_per_m`. The table is both ports shut, at mid-stroke, on this
+cylinder: 32 mm bore, 12 mm rod, 200 mm stroke, 88 cm3 on the bore side and 76 cm3 on the rod side.
+
+```bash
+python3 -c "import bench; print(bench.two_chamber_markdown(bench.two_chamber_rows()))"
+```
+```
+<!-- two_chamber:start -->
+| the two chambers | gas spring | frequency, 20 kg | 100 N of extra load moves it | over the one-chamber figure |
+| --- | ---: | ---: | ---: | ---: |
+| 6.0 / 6.0 bar | 11.4 kN/m | 3.8 Hz | 8.8 mm | 4.13 |
+| 3.0 / 3.0 bar | 5.7 kN/m | 2.7 Hz | 17.5 mm | 2.07 |
+| 6.0 / 1.0 bar | 7.0 kN/m | 3.0 Hz | 14.2 mm | 2.54 |
+| 6.0 / 0.5 bar | 6.6 kN/m | 2.9 Hz | 15.2 mm | 2.38 |
+<!-- two_chamber:end -->
+```
+
+Both chambers at the supply is 11.4 kN/m, four times the 2.77 kN/m the spring table carries, and the
+factor splits in half: 2.2 of it is the volume being half the stroke instead of all of it, and 1.9 of
+it is the second chamber. On 20 kg that is 3.8 Hz instead of 1.9.
+
+What that buys, and does not, is the position question the Limits raised. A hundred newtons of extra
+load moves the piston 8.8 mm at that stiffness and 17.5 mm with both chambers at 3 bar, so a
+pneumatic holds a position to about a centimetre rather than to nothing - and that is with the ports
+shut and no leakage, which is the other half of the question and is not in here.
+
+The conditional matters more than the number. With the valve open the supply is a constant-pressure
+boundary: the chamber pressure is whatever the supply says, moving the piston does not change it, and
+there is no gas spring at all. Every stiffness in this file, the spring table included, is a
+closed-port stiffness. An axis holding position with its valve open is held by the valve's flow
+resistance and the friction in the seal, not by the air, which is why the Limits' claim that a
+pneumatic cannot hold a position without closing the valve is a statement about exactly this
+difference: 11.4 kN/m against nothing.
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -169,12 +214,18 @@ at pressure, so the two differ by the pressure ratio and are not to be compared 
   what this bullet used to claim: isothermal is optimistic for the force *and* for the energy. Going
   to `n = 1.4` stiffens the gas spring 38% (4.4 to 6.1 kN/m, 2.4 to 2.8 Hz on 20 kg), takes 12% off
   the work one expansion delivers, and adds 30% to the cost of making the air.
-- **One volume, one pressure.** No differential cylinder, no cushioning, no hose volume and no
-  leakage past the seal. Friction is in now (`friction_rows`, the section above), as a breakaway
-  force plus a fraction of the force being held: the cylinder delivers 45% of its theoretical force at
-  half a bar and 92% at eight, and below 0.26 bar it delivers none of it whatever the load is. Both
-  coefficients are supplied values, and a real seal's friction falls as it beds in and rises as it
-  wears, which nothing here does.
+- **Two volumes, and a spring only with the ports shut.** Both chambers are in now
+  (`two_chamber_stiffness_n_per_m`, the section above), with both ports shut: they are springs in
+  parallel, 11.4 kN/m at the supply against the single-chamber 2.77, and a hundred newtons of extra
+  load moves the piston 8.8 mm. What is still absent is the other half of holding a position -
+  leakage past the piston seal, which is what makes a shut cylinder drift rather than hold - along
+  with cushioning at the end of the stroke and the volume of the hose. And every stiffness here is a
+  closed-port one: with the valve open the supply fixes the chamber pressure and there is no gas
+  spring left. No differential cylinder. Friction is in (`friction_rows`, the section above), as a
+  breakaway force plus a fraction of the force being held: the cylinder delivers 45% of its
+  theoretical force at half a bar and 92% at eight, and below 0.26 bar it delivers none of it
+  whatever the load is. Both coefficients are supplied values, and a real seal's friction falls as it
+  beds in and rises as it wears, which nothing here does.
 - **Steady flow through the valve.** Choked and subsonic orifice flow with a constant discharge
   coefficient; no spool dynamics, no lap or dead band, no silencer on the exhaust, and no temperature
   change across the valve.

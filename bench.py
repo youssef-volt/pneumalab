@@ -185,6 +185,46 @@ def polytropic_markdown(rows) -> str:
     return "\n".join(out)
 
 
+TWO_CHAMBER_BAR = ((6.0, 6.0), (3.0, 3.0), (6.0, 1.0), (6.0, 0.5))
+
+
+def two_chamber_rows(states_bar=TWO_CHAMBER_BAR, mass_kg=20.0, load_n=100.0,
+                     bore_m=A.BORE_M, rod_m=A.ROD_M, stroke_m=A.STROKE_M, dead_m=A.DEAD_M,
+                     fraction=0.5) -> list[dict]:
+    """Both chambers of a double-acting cylinder, with both ports shut, at mid-stroke.
+
+    The Limits say one volume and one pressure. There are two, and with the ports shut they are springs
+    in parallel: the piston moving one way compresses one and stretches the other, and both push back.
+    The row that matters is the top one, both chambers at the supply, against the single-chamber number
+    the spring table carries - and the second thing the table says is that a pneumatic holds a position
+    to about a centimetre and only while nothing is pushing it.
+    """
+    a_bore = A.piston_area_m2(bore_m, 0.0)
+    a_ann = A.piston_area_m2(bore_m, rod_m)
+    v_bore = a_bore * (fraction * stroke_m + dead_m)
+    v_ann = a_ann * (fraction * stroke_m + dead_m)
+    one = A.stiffness_n_per_m(a_ann, a_ann * (stroke_m + dead_m), A.SUPPLY_PA)
+    rows = []
+    for p_bore, p_ann in states_bar:
+        k = A.two_chamber_stiffness_n_per_m(a_bore, v_bore, p_bore * 1e5,
+                                           a_ann, v_ann, p_ann * 1e5)
+        rows.append({"pressure_bore_bar": p_bore, "pressure_ann_bar": p_ann,
+                     "stiffness_n_m": k, "frequency_hz": A.natural_hz(k, mass_kg),
+                     "deflection_mm": 1000.0 * load_n / k, "over_one_chamber": k / one,
+                     "one_chamber_n_m": one})
+    return rows
+
+
+def two_chamber_markdown(rows) -> str:
+    out = ["| the two chambers | gas spring | frequency, 20 kg | 100 N of extra load moves it | over the one-chamber figure |",
+           "| --- | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f / %.1f bar | %.1f kN/m | %.1f Hz | %.1f mm | %.2f |" % (
+            r["pressure_bore_bar"], r["pressure_ann_bar"], r["stiffness_n_m"] / 1e3,
+            r["frequency_hz"], r["deflection_mm"], r["over_one_chamber"]))
+    return "\n".join(out)
+
+
 def replace_block(name, text):
     path = HERE / "README.md"
     if not path.exists():
@@ -213,7 +253,7 @@ def to_html(md):
     return "".join(out)
 
 
-def page(force, spring, flow, energy, fric, poly):
+def page(force, spring, flow, energy, fric, poly, two):
     DOCS.mkdir(exist_ok=True)
     css = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
            "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"
@@ -230,7 +270,9 @@ def page(force, spring, flow, energy, fric, poly):
             "<h2>The valve chokes</h2>", to_html(flow_markdown(flow)),
             "<h2>What the air costs</h2>", to_html(energy_markdown(energy)),
             "<h2>What the seal costs</h2>", to_html(friction_markdown(fric)),
-            "<h2>The exponent between isothermal and adiabatic</h2>", to_html(polytropic_markdown(poly))]
+            "<h2>The exponent between isothermal and adiabatic</h2>", to_html(polytropic_markdown(poly)),
+            "<h2>Two chambers, and the spring that is only there with the valve shut</h2>",
+            to_html(two_chamber_markdown(two))]
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -248,12 +290,16 @@ def main():
     replace_block("friction", friction_markdown(fric))
     poly = polytropic_rows()
     replace_block("polytropic", polytropic_markdown(poly))
+    two = two_chamber_rows()
+    replace_block("two_chamber", two_chamber_markdown(two))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
-         "friction": fric, "polytropic": poly}, indent=1))
-    page(force, spring, flow, energy, fric, poly)
+         "friction": fric, "polytropic": poly, "two_chamber": two}, indent=1))
+    page(force, spring, flow, energy, fric, poly, two)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
-    print(flow_markdown(flow)); print(); print(energy_markdown(energy))
+    print(flow_markdown(flow)); print(); print(energy_markdown(energy)); print()
+    print(friction_markdown(fric)); print(); print(polytropic_markdown(poly)); print()
+    print(two_chamber_markdown(two))
 
 
 if __name__ == "__main__":

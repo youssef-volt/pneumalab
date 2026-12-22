@@ -117,6 +117,44 @@ check("the README quotes the polytropic table",
       all(line in readme for line in bench.polytropic_markdown(_poly).splitlines()
           if line.startswith("|")))
 
+_two = bench.two_chamber_rows()
+_a_bore = A.piston_area_m2(A.BORE_M, 0.0)
+_a_ann = A.piston_area_m2(A.BORE_M, A.ROD_M)
+_v_bore = _a_bore * (0.5 * A.STROKE_M + A.DEAD_M)
+_v_ann = _a_ann * (0.5 * A.STROKE_M + A.DEAD_M)
+check("the two chambers add: with one port at nothing the pair is exactly the other chamber alone",
+      abs(A.two_chamber_stiffness_n_per_m(_a_bore, _v_bore, 6e5, _a_ann, _v_ann, 0.0)
+          - A.stiffness_n_per_m(_a_bore, _v_bore, 6e5)) < 1e-12
+      and abs(A.two_chamber_stiffness_n_per_m(_a_bore, _v_bore, 6e5, _a_ann, _v_ann, 6e5)
+              - A.stiffness_n_per_m(_a_bore, _v_bore, 6e5)
+              - A.stiffness_n_per_m(_a_ann, _v_ann, 6e5)) < 1e-9)
+check("two identical chambers are exactly twice one, which is what in parallel means",
+      abs(A.two_chamber_stiffness_n_per_m(_a_bore, _v_bore, 3e5, _a_bore, _v_bore, 3e5)
+          / A.stiffness_n_per_m(_a_bore, _v_bore, 3e5) - 2.0) < 1e-12)
+check("and at the supply the pair is four times the single-chamber figure in the spring table: "
+      "half of it the volume being half the stroke, half of it the second chamber",
+      abs(_two[0]["over_one_chamber"] - 4.13) < 0.02
+      and abs(A.stiffness_n_per_m(_a_bore, _v_bore, A.SUPPLY_PA) / _two[0]["one_chamber_n_m"] - 2.22) < 0.02
+      and abs(_two[0]["stiffness_n_m"] / A.stiffness_n_per_m(_a_bore, _v_bore, A.SUPPLY_PA) - 1.86) < 0.02,
+      _two[0]["over_one_chamber"])
+check("a hundred newtons of load moves it a centimetre, and less pressure moves it further: the "
+      "deflection is the load over the stiffness and nothing else",
+      abs(_two[0]["deflection_mm"] - 100.0 / _two[0]["stiffness_n_m"] * 1000.0) < 1e-9
+      and _two[0]["deflection_mm"] < 10.0 < _two[1]["deflection_mm"] < 20.0
+      # both chambers at the supply is the stiffest row and both at half of it the softest; the
+      # mixed rows sit between, and 6/1 is stiffer than 3/3 because the big chamber is the one at 6
+      and _two[0]["stiffness_n_m"] > _two[2]["stiffness_n_m"] > _two[3]["stiffness_n_m"]
+      > _two[1]["stiffness_n_m"],
+      [_two[i]["stiffness_n_m"] for i in (0, 2, 3, 1)])
+try:
+    A.two_chamber_stiffness_n_per_m(_a_bore, _v_bore, -1.0, _a_ann, _v_ann, 6e5)
+    check("a negative pressure is refused", False)
+except ValueError:
+    check("a negative pressure is refused", True)
+check("the README quotes the two-chamber table",
+      all(line in readme for line in bench.two_chamber_markdown(_two).splitlines()
+          if line.startswith("|")))
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

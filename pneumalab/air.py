@@ -117,3 +117,30 @@ def specific_energy_j_per_m3(pressure_pa: float) -> float:
     if pressure_pa <= p_atm:
         return 0.0
     return pressure_pa * math.log(pressure_pa / p_atm)
+
+
+def two_chamber_stiffness_n_per_m(area_a_m2: float, volume_a_m3: float, pressure_a_pa: float,
+                                  area_b_m2: float, volume_b_m3: float, pressure_b_pa: float,
+                                  gamma: float = GAMMA) -> float:
+    """Both chambers with both ports shut: ``k = n p1 A1^2/V1 + n p2 A2^2/V2``.
+
+    A double-acting cylinder has two volumes and the piston is the wall between them. Move it by ``x``
+    and one chamber loses ``A1 x`` while the other gains ``A2 x``, so their pressures move in opposite
+    directions and both of them push the piston back where it came from. The two gas springs are in
+    parallel and their stiffnesses add, which is the number the single-chamber spring in this file is
+    not.
+
+    It is also only a spring while the ports are shut. With the valve open the supply is a
+    constant-pressure boundary, the chamber pressure is whatever the supply says, and there is nothing
+    left to compress - so every stiffness here and in the table above is a closed-port stiffness.
+    """
+    total = 0.0
+    for area, volume, pressure in ((area_a_m2, volume_a_m3, pressure_a_pa),
+                                   (area_b_m2, volume_b_m3, pressure_b_pa)):
+        if pressure < 0.0:
+            raise ValueError("a pressure is not negative")
+        if area <= 0.0:
+            raise ValueError("an area is positive")
+        if pressure > 0.0:
+            total += stiffness_n_per_m(area, volume, pressure, gamma)
+    return total
