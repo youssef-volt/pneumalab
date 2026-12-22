@@ -94,6 +94,48 @@ def energy_markdown(rows) -> str:
     return "\n".join(out)
 
 
+def friction_rows(pressures_bar=(0.5, 1.0, 2.0, 4.0, 6.0, 8.0), coulomb_n=20.0,
+                  seal_fraction=0.05, bore_m=A.BORE_M, rod_m=A.ROD_M) -> list[dict]:
+    """What the seal costs the force, and the pressure below which the cylinder cannot move at all.
+
+    The Limits say there is no friction and that a real air cylinder's friction is a large fraction
+    of its force at low pressure. It is a fraction at every pressure, which is the point: a seal has
+    a breakaway force that does not care how hard the cylinder is pushing plus a part that grows with
+    the pressure it is holding, so the useful force is ``F - (coulomb + fraction F)`` and there is a
+    supply below which nothing is left. That supply is ``coulomb / (A (1 - fraction))``, and it does
+    not depend on the load.
+    """
+    # the push side, which is the bore alone: the force table above is the push side, and a friction
+    # table against the annulus would not be the same cylinder
+    area = A.piston_area_m2(bore_m)
+    rows = []
+    for p_bar in pressures_bar:
+        p = p_bar * 1e5
+        theory = A.force_n(p, area)
+        friction = coulomb_n + seal_fraction * theory
+        useful = theory - friction
+        rows.append({"pressure_bar": p_bar, "area_m2": area, "theoretical_n": theory,
+                     "friction_n": friction, "useful_n": useful,
+                     "delivered": (useful / theory) if theory else None})
+    return rows
+
+
+def friction_markdown(rows, coulomb_n=20.0, seal_fraction=0.05) -> str:
+    out = ["| supply | theoretical push | seal friction | useful push | delivered |",
+           "| ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f bar | %.0f N | %.0f N | %.0f N | %.0f%% |" % (
+            r["pressure_bar"], r["theoretical_n"], r["friction_n"], r["useful_n"],
+            100.0 * r["delivered"] if r["delivered"] is not None else 0.0))
+    out.append("")
+    area = rows[0]["area_m2"]
+    p_min = coulomb_n / (area * (1.0 - seal_fraction))
+    out.append("A seal of %.0f N of breakaway plus %.0f%% of the force it is holding leaves nothing "
+               "below %.2f bar, whatever the load is: %.0f N against an area of %.2f cm2."
+               % (coulomb_n, 100.0 * seal_fraction, p_min / 1e5, coulomb_n, 1e4 * area))
+    return "\n".join(out)
+
+
 def replace_block(name, text):
     path = HERE / "README.md"
     if not path.exists():
@@ -151,6 +193,8 @@ def main():
     replace_block("spring", spring_markdown(spring))
     replace_block("flow", flow_markdown(flow))
     replace_block("energy", energy_markdown(energy))
+    fric = friction_rows()
+    replace_block("friction", friction_markdown(fric))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy}, indent=1))
     page(force, spring, flow, energy)

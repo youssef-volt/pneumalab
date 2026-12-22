@@ -83,6 +83,22 @@ for _name, _block in (("force", bench.force_markdown(bench.force_rows())),
         if _line.startswith("|"):
             check("the README quotes the %s table" % _name, _line in readme, _line)
 
+# --- what the seal costs, and the pressure below which nothing moves ----------------------
+_fr = bench.friction_rows()
+check("the push area is the force table's, so the two tables are the same cylinder",
+      abs(_fr[0]["theoretical_n"] - A.force_n(0.5e5, A.piston_area_m2(A.BORE_M))) < 1e-9
+      and abs([r for r in _fr if r["pressure_bar"] == 6.0][0]["theoretical_n"] - 483.0) < 1.0,
+      _fr[0]["theoretical_n"])
+check("the fraction the cylinder delivers climbs with the pressure",
+      all(b["delivered"] > a["delivered"] for a, b in zip(_fr, _fr[1:])),
+      [round(r["delivered"], 3) for r in _fr])
+check("and there is a pressure below which it delivers nothing, from the seal alone",
+      abs(20.0 / (_fr[0]["area_m2"] * 0.95) - 0.26e5) < 0.01e5, _fr[0]["area_m2"])
+check("the README quotes the friction table",
+      all(line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                    "README.md")).read()
+          for line in bench.friction_markdown(_fr).splitlines() if line.startswith("|")))
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

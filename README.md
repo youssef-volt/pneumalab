@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 41 checks
+python3 tests/test_pneumalab.py        # 45 checks
 ```
 
 ## Force
@@ -93,6 +93,41 @@ python3 -c "import bench; print(bench.energy_markdown(bench.energy_rows()))"
 <!-- energy:end -->
 ```
 
+## What the seal costs, and the pressure below which the cylinder does not move
+
+The Limits say there is no friction and that a real air cylinder's friction is a large fraction of
+its force at low pressure. It is a fraction at every pressure, and that is the point: a seal has a
+breakaway force that does not care how hard the cylinder is pushing, plus a part that grows with the
+force it is holding. So the useful force is `F - (coulomb + fraction F)`, and there is a supply below
+which nothing is left at all.
+
+```bash
+python3 -c "import bench; print(bench.friction_markdown(bench.friction_rows()))"
+```
+```
+<!-- friction:start -->
+| supply | theoretical push | seal friction | useful push | delivered |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.5 bar | 40 N | 22 N | 18 N | 45% |
+| 1.0 bar | 80 N | 24 N | 56 N | 70% |
+| 2.0 bar | 161 N | 28 N | 133 N | 83% |
+| 4.0 bar | 322 N | 36 N | 286 N | 89% |
+| 6.0 bar | 483 N | 44 N | 438 N | 91% |
+| 8.0 bar | 643 N | 52 N | 591 N | 92% |
+
+A seal of 20 N of breakaway plus 5% of the force it is holding leaves nothing below 0.26 bar, whatever the load is: 20 N against an area of 8.04 cm2.
+<!-- friction:end -->
+```
+
+The two coefficients are supplied, like everything else here: 20 N of breakaway and 5% of the force
+being held. What follows from them does not depend on their exact values in kind. The fraction the
+cylinder actually delivers climbs with pressure - 45% at half a bar, 83% at two, 92% at eight - so a
+cylinder chosen on its theoretical force is over-sized by a factor that depends entirely on the
+pressure it runs at. And the pressure where the delivered force reaches zero is
+`coulomb / (A (1 - fraction))`, 0.26 bar here, which is a property of the seal and the bore and not of
+the load: no amount of load, and no amount of air, makes a cylinder move below it.
+
+## Limits
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -100,9 +135,12 @@ python3 -c "import bench; print(bench.energy_markdown(bench.energy_rows()))"
 - **Isothermal, ideal gas.** The cylinder is treated as being at one temperature throughout, so the
   compression and expansion are isothermal rather than adiabatic - which is the optimistic case for the
   force and the pessimistic one for the energy, and a real cylinder is somewhere between the two.
-- **One volume, one pressure.** No differential cylinder, no cushioning, no hose volume, no leakage
-  past the seal, and no friction - and a real air cylinder's friction is a large fraction of its force
-  at low pressure.
+- **One volume, one pressure.** No differential cylinder, no cushioning, no hose volume and no
+  leakage past the seal. Friction is in now (`friction_rows`, the section above), as a breakaway
+  force plus a fraction of the force being held: the cylinder delivers 45% of its theoretical force at
+  half a bar and 92% at eight, and below 0.26 bar it delivers none of it whatever the load is. Both
+  coefficients are supplied values, and a real seal's friction falls as it beds in and rises as it
+  wears, which nothing here does.
 - **Steady flow through the valve.** Choked and subsonic orifice flow with a constant discharge
   coefficient; no spool dynamics, no lap or dead band, no silencer on the exhaust, and no temperature
   change across the valve.
