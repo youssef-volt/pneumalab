@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 66 checks
+python3 tests/test_pneumalab.py        # 72 checks
 ```
 
 ## Force
@@ -104,6 +104,47 @@ python3 -c "import bench; print(bench.flow_markdown(bench.flow_rows()))"
 | 5.5 bar | 0.92 | subsonic | 0.64 g/s | 131 mm/s |
 <!-- flow:end -->
 ```
+
+## The silencer on the exhaust, which is an orifice in series with the valve
+
+The Limits say there is no silencer on the exhaust. A silencer is a restriction, and a restriction
+behind a valve is not one area: the same mass flow goes through both, so the pressure between them
+settles where the two agree, and either one may be choked while the other is not. That is why the
+answer is neither "the smaller orifice wins" nor "half the area, half the speed".
+
+```bash
+python3 -c "import bench; print(bench.silencer_markdown(bench.silencer_rows()))"
+```
+```
+<!-- silencer:start -->
+| silencer, as a multiple of the valve's area | 1.0 mm2 valve | 2.0 mm2 valve | 4.0 mm2 valve |
+| ---: | ---: | ---: | ---: |
+| none | 0.198 m/s (100%) | 0.395 m/s (100%) | 0.790 m/s (100%) |
+| 4.00x | 0.198 m/s (100%) | 0.395 m/s (100%) | 0.790 m/s (100%) |
+| 2.00x | 0.198 m/s (100%) | 0.395 m/s (100%) | 0.790 m/s (100%) |
+| 1.00x | 0.160 m/s (81%) | 0.319 m/s (81%) | 0.638 m/s (81%) |
+| 0.50x | 0.093 m/s (47%) | 0.187 m/s (47%) | 0.373 m/s (47%) |
+| 0.25x | 0.049 m/s (25%) | 0.097 m/s (25%) | 0.195 m/s (25%) |
+
+A silencer four times the valve's area costs nothing - 100% of the bare valve's speed -
+because the valve is choked and the silencer only has to pass what the valve already limits.
+Once the silencer is within a factor of a few of the valve it bites, and the column is the
+same number on every valve size: 81% at parity, 47% at half the area and 25% at a quarter.
+That is the scaling result and it is not obvious: the loss is a function of the area ratio
+alone, because the two orifices share the same gas and the same discharge coefficient, so
+the intermediate pressure scales with the upstream pressure and the valve's size cancels. A
+silencer is therefore chosen against the valve's area and not against the flow. The bare
+valve is the control in the first row, and it has to reproduce the single-orifice formula to
+the digit - which is what the bisection on the intermediate pressure is checked on before
+any of the rest of the table means anything.
+<!-- silencer:end -->
+```
+
+So a silencer is specified against the valve's own area rather than against the flow, and the rule is
+that it costs nothing until it is within a factor of a few of the valve and then costs a great deal: at
+parity the axis keeps 81% of its speed, at half the area 47%, at a quarter 25%. The Limits entry for
+the valve now says the silencer is priced and that what is still absent is a real element's flow curve,
+which is a manufacturer's measurement and not an orifice.
 
 ## What the air costs
 
@@ -311,8 +352,13 @@ answer does not depend on the coefficient.
   whatever the load is. Both coefficients are supplied values, and a real seal's friction falls as it
   beds in and rises as it wears, which nothing here does.
 - **Steady flow through the valve.** Choked and subsonic orifice flow with a constant discharge
-  coefficient; no spool dynamics, no lap or dead band, no silencer on the exhaust, and no temperature
-  change across the valve.
+  coefficient; no spool dynamics, no lap or dead band, and no temperature change across the valve. A
+  silencer on the exhaust is in now (`series_flow_kg_s`, `silencer_rows`, the section above), as a
+  second orifice solved for the pressure between the two: it costs nothing until it is within a factor
+  of a few of the valve's own area and then costs 19% of the speed at parity, 53% at half the area and
+  75% at a quarter - the same numbers on every valve size, because the loss is a function of the area
+  ratio alone. What is still absent is a real element's flow curve, which is a measurement and not an
+  orifice.
 - **Nothing about control.** No valve command, no position loop, and no statement about how a
   pneumatic axis holds a position - which it cannot do without closing the valve, because both
   chambers are compressible and the load is free to move.

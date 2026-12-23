@@ -197,6 +197,28 @@ check("every row on the page is a row of a table, not a paragraph that landed in
       all(w > 1 for w in [r.count("<td>") + r.count("<th>") for r in _page.split("<tr>")[1:]]),
       sorted({r.count("<td>") + r.count("<th>") for r in _page.split("<tr>")[1:]}))
 
+# --- the silencer on the exhaust ---------------------------------------------------------------
+_sil = bench.silencer_rows()
+check("with no silencer the table is the bare valve, and the series solver reproduces it",
+      abs(A.silencer_speed_m_s(2e-6, 1.0, piston_area=A.piston_area_m2())
+          - A.piston_speed_m_s(A.SUPPLY_PA, 1.013e5, 2e-6, A.piston_area_m2())) < 1e-12,
+      (A.silencer_speed_m_s(2e-6, 1.0, piston_area=A.piston_area_m2()),
+       A.piston_speed_m_s(A.SUPPLY_PA, 1.013e5, 2e-6, A.piston_area_m2())))
+check("the first row is the control: no silencer is 100% of the bare valve on every size",
+      all(abs(c["fraction"] - 1.0) < 1e-12 for r in _sil[:1] for k, c in r.items() if k != "ratio"))
+check("and a silencer four times the valve's area still costs nothing",
+      all(abs(c["fraction"] - 1.0) < 1e-9 for k, c in _sil[1].items() if k != "ratio"))
+check("the speed falls monotonically as the silencer closes",
+      all(_sil[i]["valve_2.0"]["speed_m_s"] > _sil[i + 1]["valve_2.0"]["speed_m_s"]
+          for i in range(2, len(_sil) - 1)),
+      [round(r["valve_2.0"]["speed_m_s"], 4) for r in _sil])
+check("the loss is a function of the area ratio alone, so every valve size gives the same fraction",
+      all(abs(r["valve_1.0"]["fraction"] - r["valve_4.0"]["fraction"]) < 1e-9 for r in _sil),
+      [(r["ratio"], round(r["valve_1.0"]["fraction"], 6), round(r["valve_4.0"]["fraction"], 6))
+       for r in _sil])
+check("the README quotes the silencer table and the paragraph that reads it",
+      bench.silencer_markdown(_sil) in readme)
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

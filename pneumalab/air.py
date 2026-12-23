@@ -191,3 +191,50 @@ def two_chamber_stiffness_n_per_m(area_a_m2: float, volume_a_m3: float, pressure
         if pressure > 0.0:
             total += stiffness_n_per_m(area, volume, pressure, gamma)
     return total
+
+
+#: a silencer on the exhaust: a sintered bronze element of this area, supplied like the valve's own.
+#: The range in the sweep runs from a big one to one that is a quarter of the valve's area.
+SILENCER_AREAS_MM2 = (None, 20.0, 10.0, 5.0, 2.5)
+
+
+def series_flow_kg_s(upstream_pa: float, downstream_pa: float, area_a_m2: float,
+                     area_b_m2: float, cd: float = 0.8, t_k: float = T_K,
+                     gamma: float = GAMMA) -> float:
+    """Two orifices in series, which is a valve with a silencer behind it.
+
+    The same mass flow goes through both, so the intermediate pressure settles where the two agree:
+    ``mdot(A, p1, pm) = mdot(B, pm, p2)``. That is solved by bisection on ``pm`` rather than by
+    pretending the two areas add or that the smaller one wins, because the flow is compressible and
+    one of the two may be choked while the other is not - which is exactly the case a silencer makes.
+
+    The control is a silencer with no restriction: ``area_b`` large drives ``pm`` to ``downstream_pa``
+    and the flow is the valve's own, to the last digit the bisection can hold.
+    """
+    if area_a_m2 <= 0.0 or area_b_m2 <= 0.0:
+        raise ValueError("an orifice has an area")
+    if upstream_pa <= downstream_pa:
+        return 0.0
+    lo, hi = downstream_pa, upstream_pa
+    for _ in range(200):
+        pm = 0.5 * (lo + hi)
+        first = valve_mass_flow_kg_s(upstream_pa, pm, area_a_m2, cd, t_k, gamma)
+        second = valve_mass_flow_kg_s(pm, downstream_pa, area_b_m2, cd, t_k, gamma)
+        if first > second:
+            # too much gets through the first orifice, so the intermediate pressure must be higher
+            lo = pm
+        else:
+            hi = pm
+    pm = 0.5 * (lo + hi)
+    return valve_mass_flow_kg_s(upstream_pa, pm, area_a_m2, cd, t_k, gamma)
+
+
+def silencer_speed_m_s(valve_area_m2: float, silencer_area_m2: float, upstream_pa: float = SUPPLY_PA,
+                       downstream_pa: float = 1.013e5, piston_area: float | None = None,
+                       cd: float = 0.8) -> float:
+    """The speed with a silencer in series with the valve, m/s."""
+    if piston_area is None:
+        piston_area = piston_area_m2()
+    mdot = series_flow_kg_s(upstream_pa, downstream_pa, valve_area_m2, silencer_area_m2, cd)
+    rho = upstream_pa / (R_AIR * T_K)
+    return mdot / rho / piston_area

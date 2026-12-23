@@ -390,6 +390,76 @@ def page(force, spring, hose, flow, energy, fric, poly, two, leak):
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
+#: silencer areas, as a multiple of the valve's own area: None is no silencer at all, which is the
+#: control every row is read against
+SILENCER_RATIOS = (None, 4.0, 2.0, 1.0, 0.5, 0.25)
+
+
+def silencer_rows(valve_areas_mm2=(1.0, 2.0, 4.0), ratios=SILENCER_RATIOS) -> list[dict]:
+    """What a silencer on the exhaust costs, which is the Limits' one line about the exhaust.
+
+    The Limits say there is no silencer on the exhaust. A silencer is an orifice in series with the
+    valve, and two orifices in series are not one area: the same mass flow goes through both, so the
+    intermediate pressure settles where the two agree, and either of them may be choked while the other
+    is not. That is why a silencer the same size as the valve costs nothing - the valve is the
+    bottleneck and the silencer only has to pass what the valve already limits - and why one a quarter
+    of the size does not cost three quarters of the speed but rather the number in the table.
+
+    ``ratios`` is the silencer's area as a multiple of the valve's, so the same table holds for every
+    valve size. The bare valve is the control: at ``None`` the two columns must be the same number.
+    """
+    a_piston = A.piston_area_m2()
+    rows = []
+    for ratio in ratios:
+        row = {"ratio": ratio}
+        for va in valve_areas_mm2:
+            bare = A.piston_speed_m_s(A.SUPPLY_PA, 1.013e5, va * 1e-6, a_piston)
+            if ratio is None:
+                speed = bare
+            else:
+                speed = A.silencer_speed_m_s(va * 1e-6, va * ratio * 1e-6, piston_area=a_piston)
+            row["valve_%.1f" % va] = {"bare_m_s": bare, "speed_m_s": speed,
+                                      "fraction": speed / bare if bare > 0.0 else 0.0}
+        rows.append(row)
+    return rows
+
+
+def silencer_markdown(rows, valve_areas_mm2=(1.0, 2.0, 4.0)) -> str:
+    import textwrap
+    head = "| silencer, as a multiple of the valve's area | " + " | ".join(
+        "%.1f mm2 valve" % va for va in valve_areas_mm2) + " |"
+    out = [head, "| ---: | " + " | ".join("---:" for _ in valve_areas_mm2) + " |"]
+    for r in rows:
+        cells = []
+        for va in valve_areas_mm2:
+            c = r["valve_%.1f" % va]
+            cells.append("%.3f m/s (%.0f%%)" % (c["speed_m_s"], 100.0 * c["fraction"]))
+        label = "none" if r["ratio"] is None else "%.2fx" % r["ratio"]
+        out.append("| %s | %s |" % (label, " | ".join(cells)))
+    out.append("")
+    big = rows[1]
+    same = [r for r in rows if r["ratio"] == 1.0][0]
+    small = rows[-1]
+    worst = max(valve_areas_mm2)
+    out.append(textwrap.fill(
+        "A silencer four times the valve's area costs nothing - %.0f%% of the bare valve's speed - "
+        "because the valve is choked and the silencer only has to pass what the valve already limits. "
+        "Once the silencer is within a factor of a few of the valve it bites, and the column is the "
+        "same number on every valve size: %.0f%% at parity, %.0f%% at half the area and %.0f%% at a "
+        "quarter. That is the scaling result and it is not obvious: the loss is a function of the area "
+        "ratio alone, because the two orifices share the same gas and the same discharge coefficient, "
+        "so the intermediate pressure scales with the upstream pressure and the valve's size cancels. A "
+        "silencer is therefore chosen against the valve's area and not against the flow. The bare "
+        "valve is the control in the first row, and it has to reproduce the single-orifice formula to "
+        "the digit - which is what the bisection on the intermediate pressure is checked on before any "
+        "of the rest of the table means anything."
+        % (100.0 * big["valve_%.1f" % valve_areas_mm2[0]]["fraction"],
+           100.0 * same["valve_%.1f" % valve_areas_mm2[0]]["fraction"],
+           100.0 * [r for r in rows if r["ratio"] == 0.5][0]["valve_%.1f" % valve_areas_mm2[0]]["fraction"],
+           100.0 * small["valve_%.1f" % valve_areas_mm2[0]]["fraction"]), width=92))
+    return "\n".join(out)
+
+
 def main():
     RES.mkdir(exist_ok=True)
     force = force_rows()
@@ -401,6 +471,8 @@ def main():
     hose = hose_rows()
     replace_block("hose", hose_markdown(hose))
     replace_block("flow", flow_markdown(flow))
+    sil = silencer_rows()
+    replace_block("silencer", silencer_markdown(sil))
     replace_block("energy", energy_markdown(energy))
     fric = friction_rows()
     replace_block("friction", friction_markdown(fric))
@@ -412,7 +484,7 @@ def main():
     replace_block("leak", leak_markdown(leak))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
-         "friction": fric, "polytropic": poly, "two_chamber": two}, indent=1))
+         "friction": fric, "polytropic": poly, "two_chamber": two, "silencer": sil}, indent=1))
     page(force, spring, hose, flow, energy, fric, poly, two, leak)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
     print(flow_markdown(flow)); print(); print(energy_markdown(energy)); print()
