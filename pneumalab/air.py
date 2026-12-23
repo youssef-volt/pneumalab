@@ -295,3 +295,84 @@ def silencer_speed_m_s(valve_area_m2: float, silencer_area_m2: float, upstream_p
     mdot = series_flow_kg_s(upstream_pa, downstream_pa, valve_area_m2, silencer_area_m2, cd)
     rho = upstream_pa / (R_AIR * T_K)
     return mdot / rho / piston_area
+
+
+#: bleed areas the cushion is asked about, m^2. A cushion bleed is a set screw's worth of hole: 0 (a
+#: pocket with no bleed at all), a 0.5 mm, a 1 mm and a 2 mm hole.
+CUSHION_BLEEDS_M2 = (0.0, 1.96e-7, 7.85e-7, 3.14e-6)
+
+
+def cushion_build_rows(bleeds_m2=CUSHION_BLEEDS_M2, speed_m_s: float = 0.30,
+                       length_mm: float = 40.0, supply_bar: float = 6.0, load_n: float = 200.0,
+                       bore_m: float = BORE_M, rod_m: float = ROD_M, dead_m: float = DEAD_M,
+                       atmosphere_pa: float = 1.0e5, dt_s: float = 2e-6) -> list:
+    """Whether the pocket builds the pressure in the time the piston takes to cross the cushion.
+
+    The criterion above says whether the pocket *can* reach the pressure that balances the supply and
+    the load; this says whether it does, with the bleed emptying it while the piston compresses it. The
+    pocket starts at atmosphere and is compressed at ``A_rod v`` while air leaves through the bleed, so
+
+        dp/dt = (-m_dot R T - p dV/dt) / V,   V = A_rod (L - x) + dead,   dV/dt = -A_rod v
+
+    integrated from the moment the plunger shuts the port to the end of the stroke. The control is the
+    row with no bleed: with the mass flow zero the equation has the closed form ``p = p0 V0 / V``, and
+    the integration has to reproduce it to a fraction of a percent or the integrator is what is being
+    measured rather than the cushion.
+    """
+    a_r = piston_area_m2(bore_m, rod_m)
+    dead_v = a_r * dead_m          # the dead volume is the annulus times the dead length
+    v0 = a_r * length_mm / 1000.0 + dead_v
+    p_need = (supply_bar * 1e5 * piston_area_m2(bore_m, 0.0) - load_n) / a_r
+    rows = []
+    for bleed in bleeds_m2:
+        p = atmosphere_pa
+        x = 0.0
+        t = 0.0
+        while x < length_mm / 1000.0 - 1e-12:
+            vol = a_r * (length_mm / 1000.0 - x) + dead_v
+            m_dot = valve_mass_flow_kg_s(p, atmosphere_pa, bleed) if bleed > 0.0 else 0.0
+            dp = (-m_dot * R_AIR * T_K + p * a_r * speed_m_s) / vol
+            p += dp * dt_s
+            x += speed_m_s * dt_s
+            t += dt_s
+        closed = atmosphere_pa * v0 / (a_r * (length_mm / 1000.0 - x) + dead_v)
+        rows.append({"bleed_m2": bleed, "bleed_mm": 1000.0 * math.sqrt(4.0 * bleed / math.pi),
+                     "p_end_bar": p / 1e5, "p_closed_bar": closed / 1e5,
+                     "p_need_bar": p_need / 1e5, "can_stop": bool(p >= p_need),
+                     "of_need": p / p_need, "time_ms": 1000.0 * t,
+                     "closed_err_pct": 100.0 * (p / closed - 1.0) if bleed == 0.0 else 0.0})
+    return rows
+
+
+def cushion_build_table(rows) -> str:
+    """The table on its own, for the page."""
+    return "\n".join([ln for ln in cushion_build_markdown(rows).splitlines() if ln.startswith("|")])
+
+
+def cushion_build_markdown(rows) -> str:
+    import textwrap
+    out = ["| bleed | pressure at the end of the cushion | the pressure it has to reach | of the pressure it needs | stops the piston | time to cross | the no-bleed closed form |",
+           "| ---: | ---: | ---: | ---: | :--- | ---: | ---: |"]
+    for r in rows:
+        out.append("| %s | %.2f bar | %.2f bar | %.2f | %s | %.1f ms | %s |" % (
+            "none" if r["bleed_m2"] == 0.0 else "%.2f mm" % r["bleed_mm"],
+            r["p_end_bar"], r["p_need_bar"], r["of_need"], "yes" if r["can_stop"] else "no",
+            r["time_ms"],
+            "%.2f bar" % r["p_closed_bar"] if r["bleed_m2"] == 0.0 else ""))
+    out.append("")
+    shut = rows[0]
+    open_row = rows[-1]
+    out.append(textwrap.fill(
+        "The no-bleed row is the control twice over: it is the only row the closed form applies to, and "
+        "the integration lands on it - %.3f bar against %.3f, %.3f%% apart, which is the step size and "
+        "nothing else. With no bleed the pocket reaches %.2f bar against the %.2f it needs and stops the "
+        "piston. A %.2f mm bleed, the smallest hole in the sweep, leaves %.2f bar - %.0f%% of what is "
+        "needed - and the piston arrives at the end of the stroke anyway; a %.2f mm bleed leaves %.0f%% "
+        "and a %.2f mm one %.0f%%. So the bleed is not a tuning of the cushion, it is the question of "
+        "whether there is one, and on this cylinder half a millimetre decides it." % (
+            shut["p_end_bar"], shut["p_closed_bar"], abs(shut["closed_err_pct"]),
+            shut["p_end_bar"], shut["p_need_bar"],
+            rows[1]["bleed_mm"], rows[1]["p_end_bar"], 100.0 * rows[1]["of_need"],
+            rows[2]["bleed_mm"], 100.0 * rows[2]["of_need"],
+            rows[3]["bleed_mm"], 100.0 * rows[3]["of_need"]), width=92))
+    return "\n".join(out)

@@ -365,7 +365,7 @@ def to_html(md):
     return "".join(out)
 
 
-def page(force, spring, hose, flow, energy, fric, poly, two, leak):
+def page(force, spring, hose, flow, energy, fric, poly, two, leak, build=None):
     DOCS.mkdir(exist_ok=True)
     css = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
            "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"
@@ -389,7 +389,9 @@ def page(force, spring, hose, flow, energy, fric, poly, two, leak):
             "<h2>What a shut cylinder does about holding a position</h2>",
             to_html(leak_table(leak)),
             "<h2>The cushion, which is a compression ratio before it is a bleed setting</h2>",
-            to_html(A.cushion_markdown(A.cushion_rows()))]
+            to_html(A.cushion_markdown(A.cushion_rows())),
+            "<h2>Whether the pocket builds that pressure in time</h2>",
+            to_html(A.cushion_build_table(build if build is not None else A.cushion_build_rows()))]
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -487,12 +489,16 @@ def main():
     replace_block("leak", leak_markdown(leak))
     cushion = A.cushion_rows()
     replace_block("cushion", A.cushion_markdown(cushion))
+    build = A.cushion_build_rows()
+    replace_block("cushion_build", A.cushion_build_markdown(build))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
-         "friction": fric, "polytropic": poly, "two_chamber": two, "silencer": sil}, indent=1))
-    page(force, spring, hose, flow, energy, fric, poly, two, leak)
+         "friction": fric, "polytropic": poly, "two_chamber": two, "silencer": sil,
+         "cushion_build": build}, indent=1))
+    page(force, spring, hose, flow, energy, fric, poly, two, leak, build)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
     print(flow_markdown(flow)); print(); print(energy_markdown(energy)); print()
+    print(A.cushion_build_markdown(build)); print()
     print(friction_markdown(fric)); print(); print(polytropic_markdown(poly)); print()
     print(two_chamber_markdown(two))
 

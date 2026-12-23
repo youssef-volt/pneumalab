@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 79 checks
+python3 tests/test_pneumalab.py        # 84 checks
 ```
 
 ## Force
@@ -369,6 +369,51 @@ piston stops early - and that is a dynamic question with the piston's mass in it
 piece rather than this one.
 
 
+## Whether the pocket builds that pressure in time
+
+The criterion above is the necessary condition and it says so: the pocket can reach the balance
+pressure, but whether it does depends on the bleed emptying it while the piston compresses it. That is
+a differential equation rather than an inequality, and it is small enough to integrate: the pocket
+starts at atmosphere, is compressed at `A_rod v`, and loses air through the bleed at the orifice's
+choked or subsonic rate,
+
+```
+dp/dt = (-m_dot R T - p dV/dt) / V,   V = A_rod (L - x) + A_rod dead,   dV/dt = -A_rod v
+```
+
+from the moment the plunger shuts the port to the end of the stroke. The bleed is swept from a pocket
+with none at all to a 2 mm hole, at the cushion length and speed the criterion above passes.
+
+```bash
+python3 -c "from pneumalab import air; print(air.cushion_build_markdown(air.cushion_build_rows()))"
+```
+```
+<!-- cushion_build:start -->
+| bleed | pressure at the end of the cushion | the pressure it has to reach | of the pressure it needs | stops the piston | time to cross | the no-bleed closed form |
+| ---: | ---: | ---: | ---: | :--- | ---: | ---: |
+| none | 5.00 bar | 4.09 bar | 1.22 | yes | 133.3 ms | 5.00 bar |
+| 0.50 mm | 4.00 bar | 4.09 bar | 0.98 | no | 133.3 ms |  |
+| 1.00 mm | 2.12 bar | 4.09 bar | 0.52 | no | 133.3 ms |  |
+| 2.00 mm | 1.04 bar | 4.09 bar | 0.26 | no | 133.3 ms |  |
+
+The no-bleed row is the control twice over: it is the only row the closed form applies to,
+and the integration lands on it - 5.000 bar against 5.000, 0.005% apart, which is the step
+size and nothing else. With no bleed the pocket reaches 5.00 bar against the 4.09 it needs
+and stops the piston. A 0.50 mm bleed, the smallest hole in the sweep, leaves 4.00 bar - 98%
+of what is needed - and the piston arrives at the end of the stroke anyway; a 1.00 mm bleed
+leaves 52% and a 2.00 mm one 26%. So the bleed is not a tuning of the cushion, it is the
+question of whether there is one, and on this cylinder half a millimetre decides it.
+<!-- cushion_build:end -->
+```
+
+The no-bleed row is the control twice over: it is the only row the closed form `p = p0 V0 / V` applies
+to, and the integration has to land on it. It does, to 0.005%, which is the step size and nothing else.
+Everything else in the table is the bleed, and the answer is not a gentle one: half a millimetre of
+hole takes the pocket from 122% of the pressure it needs to 98%, which is the difference between a
+cushion and no cushion at all. What is still absent is the piston's mass: this integrates the pocket
+against a piston held at constant speed, so it says whether the pressure arrives in time, not how much
+of the kinetic energy it absorbs when it does.
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -388,9 +433,11 @@ piece rather than this one.
   (`cushion_rows`, the section above): the pocket's compression ratio `(L_cushion + dead) / dead` sets
   the pressure it can reach, and the balance pressure is `(p_s A_bore - F) / A_rod`, so at 6 bar and
   200 N the rod side needs 4.1 bar and only a 40 mm cushion on this cylinder's 10 mm of dead volume
-  reaches it - a 20 mm one is 1.1 bar short, and no bleed setting fixes that. What is still absent is
-  the other half: whether the pocket builds that pressure in the time the piston takes to cross the
-  cushion, which is the bleed and the piston's mass. The volume of the hose is in now
+  reaches it - a 20 mm one is 1.1 bar short, and no bleed setting fixes that. The other half is in now
+  (`cushion_build_rows`, the section below): the pocket is integrated against the bleed while the
+  piston compresses it, and half a millimetre of hole takes it from 122% of the pressure it needs to
+  98% - the difference between a cushion and none. What is still absent is the piston's mass, so the
+  integration says whether the pressure arrives in time and not how much kinetic energy it absorbs. The volume of the hose is in now
   (`hose_volume_m3`, the section above): a metre of 6 mm line is 16% of the trapped air, which is 16%
   off the gas spring and 8% off the frequency, and 30 J of air per cycle - so the spring table's numbers
   are the bare cylinder's and every real one is softer. It is a lumped volume with no line inertia in

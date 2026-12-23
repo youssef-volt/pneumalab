@@ -249,6 +249,19 @@ check("at 3 bar a 10 mm cushion balances and at 6 bar a 20 mm one does not - the
 check("the README quotes the cushion table",
       A.cushion_markdown(_cu) in readme)
 
+_cb = A.cushion_build_rows()
+check("the no-bleed pocket reproduces the isothermal closed form",
+      abs(_cb[0]["p_end_bar"] / _cb[0]["p_closed_bar"] - 1.0) < 1e-3, _cb[0])
+check("a bleed that is large enough loses the cushion, and a shut pocket does not",
+      _cb[0]["can_stop"] and not _cb[-1]["can_stop"], [_cb[0]["can_stop"], _cb[-1]["can_stop"]])
+check("the pocket pressure falls monotonically as the bleed opens",
+      all(_cb[k]["p_end_bar"] > _cb[k + 1]["p_end_bar"] for k in range(len(_cb) - 1)),
+      [round(r["p_end_bar"], 3) for r in _cb])
+check("the bleed that just fails is the half-millimetre one",
+      0.4 < _cb[1]["bleed_mm"] < 0.6 and _cb[1]["of_need"] < 1.0, _cb[1])
+check("the README quotes the cushion-build table",
+      all(ln in readme for ln in A.cushion_build_table(_cb).splitlines()))
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 
