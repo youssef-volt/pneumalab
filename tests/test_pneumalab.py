@@ -219,6 +219,36 @@ check("the loss is a function of the area ratio alone, so every valve size gives
 check("the README quotes the silencer table and the paragraph that reads it",
       bench.silencer_markdown(_sil) in readme)
 
+# --- the cushion at the end of the stroke -------------------------------------------------------
+_cu = A.cushion_rows()
+check("the balance pressure is the closed form (p_s A_bore - F) / A_rod on every row",
+      all(abs(r["p_need_bar"] - (r["supply_bar"] * 1e5 * A.piston_area_m2()
+          - 200.0) / A.piston_area_m2(A.BORE_M, A.ROD_M) / 1e5) < 1e-12 for r in _cu),
+      [(r["supply_bar"], round(r["p_need_bar"], 4)) for r in _cu[::3]])
+check("the reachable pressure is atmosphere times (L + dead) / dead, which is the compression ratio",
+      all(abs(r["p_reach_bar"] - 1.0 * r["ratio"]) < 1e-12
+          and abs(r["ratio"] - (r["length_mm"] / 1000.0 + A.DEAD_M) / A.DEAD_M) < 1e-12
+          for r in _cu),
+      [(r["length_mm"], round(r["ratio"], 3), round(r["p_reach_bar"], 3)) for r in _cu[::3]])
+check("the control: with no cushion the pocket is at atmosphere, which balances 3 bar and not 6",
+      all(abs(r["p_reach_bar"] - 1.0) < 1e-12 for r in A.cushion_rows(lengths_mm=(0.0,)))
+      and A.cushion_rows(lengths_mm=(0.0,), supplies_bar=(3.0,))[0]["can_stop"]
+      and not A.cushion_rows(lengths_mm=(0.0,), supplies_bar=(6.0,))[0]["can_stop"],
+      [round(r["p_need_bar"], 3) for r in A.cushion_rows(lengths_mm=(0.0,))])
+check("can_stop is exactly the comparison, and the shortfall is the gap when it fails",
+      all((r["can_stop"] == (r["p_reach_bar"] >= r["p_need_bar"]))
+          and abs(r["short_by_bar"] - max(0.0, r["p_need_bar"] - r["p_reach_bar"])) < 1e-12
+          for r in _cu))
+check("the pressure the pocket has to reach rises with the supply and the one it can reach with length",
+      all(_cu[i]["p_need_bar"] < _cu[i + 3]["p_need_bar"] for i in range(0, 6))
+      and all(_cu[i]["p_reach_bar"] < _cu[i + 1]["p_reach_bar"] for i in (0, 1, 3, 4, 6, 7)))
+check("at 3 bar a 10 mm cushion balances and at 6 bar a 20 mm one does not - the table's own point",
+      A.cushion_rows(supplies_bar=(3.0,), lengths_mm=(10.0,))[0]["can_stop"]
+      and not A.cushion_rows(supplies_bar=(6.0,), lengths_mm=(20.0,))[0]["can_stop"],
+      (A.cushion_rows(supplies_bar=(6.0,), lengths_mm=(20.0,))[0]["short_by_bar"]))
+check("the README quotes the cushion table",
+      A.cushion_markdown(_cu) in readme)
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

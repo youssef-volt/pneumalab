@@ -166,6 +166,63 @@ def drift_mm_per_h(leak_m3_s: float, area_m2: float) -> float:
     return 1000.0 * leak_m3_s / area_m2 * 3600.0
 
 
+#: cushion lengths, mm, and the supply pressures the cushion is asked about, bar. The cushion is a
+#: plunger that closes the exhaust port for the last part of the stroke and leaves a bleed; what stops
+#: the piston is the pocket's own compression against that bleed, so its compression ratio is the whole
+#: question and the pocket's dead volume is what limits it
+CUSHION_LENGTHS_MM = (10.0, 20.0, 40.0)
+CUSHION_SUPPLIES_BAR = (3.0, 4.5, 6.0)
+
+
+def cushion_rows(lengths_mm=CUSHION_LENGTHS_MM, supplies_bar=CUSHION_SUPPLIES_BAR,
+                 load_n: float = 200.0, bore_m: float = BORE_M, rod_m: float = ROD_M,
+                 dead_m: float = DEAD_M, atmosphere_pa: float = 1.0e5) -> list:
+    """Whether the cushion can stop the piston, which is a compression ratio and not a bleed setting.
+
+    The Limits say cushioning at the end of the stroke is still absent. A cushion is a plunger that
+    closes the exhaust port for the last part of the stroke and leaves a bleed orifice, and the force
+    that decelerates the piston is the pocket's own pressure - so the first question is not the bleed
+    but whether the pocket can be compressed far enough to reach the pressure that balances the supply
+    and the load. That pressure is ``(p_s A_bore - F) / A_rod``; the pocket's compression ratio is
+    ``(L_cushion + dead) / dead``, because the dead volume is all that is left at the end of the stroke
+    and the pocket starts at atmosphere. When the second cannot reach the first, no bleed setting will
+    stop the piston: the pocket pressure never gets to the balance pressure at all.
+
+    This is the necessary condition and not the whole answer. When the ratio does reach the balance
+    pressure, the bleed decides whether the pressure builds in the time the piston takes to cross the
+    cushion - a bleed that is too large empties the pocket as fast as the piston compresses it, and one
+    that is too small stops the piston early. What is reported here is the criterion, which needs no
+    assumption about the bleed at all.
+    """
+    a_b = piston_area_m2(bore_m, 0.0)
+    a_r = piston_area_m2(bore_m, rod_m)
+    rows = []
+    for supply_bar in supplies_bar:
+        p_s = supply_bar * 1e5
+        p_need = (p_s * a_b - load_n) / a_r
+        for length_mm in lengths_mm:
+            length = length_mm / 1000.0
+            ratio = (length + dead_m) / dead_m
+            p_reach = atmosphere_pa * ratio
+            rows.append({"supply_bar": supply_bar, "length_mm": length_mm,
+                         "p_need_bar": p_need / 1e5, "ratio": ratio,
+                         "p_reach_bar": p_reach / 1e5,
+                         "can_stop": bool(p_reach >= p_need),
+                         "short_by_bar": max(0.0, (p_need - p_reach) / 1e5)})
+    return rows
+
+
+def cushion_markdown(rows) -> str:
+    out = ["| supply | cushion | pressure the pocket has to reach | the pocket's compression ratio"
+           " | the pressure it can reach | can it balance the supply | short by |",
+           "| ---: | ---: | ---: | ---: | ---: | --- | ---: |"]
+    for r in rows:
+        out.append("| %.1f bar | %.0f mm | %.1f bar | %.1f | %.1f bar | %s | %.1f bar |" % (
+            r["supply_bar"], r["length_mm"], r["p_need_bar"], r["ratio"], r["p_reach_bar"],
+            "yes" if r["can_stop"] else "no", r["short_by_bar"]))
+    return "\n".join(out)
+
+
 def two_chamber_stiffness_n_per_m(area_a_m2: float, volume_a_m3: float, pressure_a_pa: float,
                                   area_b_m2: float, volume_b_m3: float, pressure_b_pa: float,
                                   gamma: float = GAMMA) -> float:

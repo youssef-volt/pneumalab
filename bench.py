@@ -343,7 +343,8 @@ def replace_block(name, text):
     src = path.read_text()
     start, end = "<!-- %s:start -->" % name, "<!-- %s:end -->" % name
     if start not in src or end not in src:
-        return
+        raise KeyError("no %s markers in README.md - a block that silently writes nothing "
+                       "cannot pass" % name)
     i = src.index(start) + len(start)
     j = src.index(end)
     path.write_text(src[:i] + "\n" + text.strip() + "\n" + src[j:])
@@ -386,7 +387,9 @@ def page(force, spring, hose, flow, energy, fric, poly, two, leak):
             "<h2>Two chambers, and the spring that is only there with the valve shut</h2>",
             to_html(two_chamber_markdown(two)),
             "<h2>What a shut cylinder does about holding a position</h2>",
-            to_html(leak_table(leak))]
+            to_html(leak_table(leak)),
+            "<h2>The cushion, which is a compression ratio before it is a bleed setting</h2>",
+            to_html(A.cushion_markdown(A.cushion_rows()))]
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -482,6 +485,8 @@ def main():
     replace_block("two_chamber", two_chamber_markdown(two))
     leak = leak_rows()
     replace_block("leak", leak_markdown(leak))
+    cushion = A.cushion_rows()
+    replace_block("cushion", A.cushion_markdown(cushion))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
          "friction": fric, "polytropic": poly, "two_chamber": two, "silencer": sil}, indent=1))

@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 72 checks
+python3 tests/test_pneumalab.py        # 79 checks
 ```
 
 ## Force
@@ -323,6 +323,52 @@ seal is not one, and its leak is smaller by orders of magnitude - but the shape 
 answer does not depend on the coefficient.
 <!-- leak:end -->
 
+## The cushion, which is a compression ratio before it is a bleed setting
+
+The Limits say cushioning at the end of the stroke is still absent, and an earlier attempt at it was
+thrown away: a sealed pocket cannot balance the supply, and the numbers that came out of it were
+absurd. Throwing it away was right and leaving it as an absence was not, because the question it was
+asking has an arithmetic answer. A cushion is a plunger that closes the exhaust port for the last part
+of the stroke and leaves a bleed; the force that decelerates the piston is the pocket's own pressure,
+and the pocket can only reach the pressure its compression ratio gives it - `(L_cushion + dead) / dead`,
+since the dead volume is all that is left at the end of the stroke.
+
+```bash
+python3 -c "from pneumalab import air; print(air.cushion_markdown(air.cushion_rows()))"
+```
+```
+<!-- cushion:start -->
+| supply | cushion | pressure the pocket has to reach | the pocket's compression ratio | the pressure it can reach | can it balance the supply | short by |
+| ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 3.0 bar | 10 mm | 0.6 bar | 2.0 | 2.0 bar | yes | 0.0 bar |
+| 3.0 bar | 20 mm | 0.6 bar | 3.0 | 3.0 bar | yes | 0.0 bar |
+| 3.0 bar | 40 mm | 0.6 bar | 5.0 | 5.0 bar | yes | 0.0 bar |
+| 4.5 bar | 10 mm | 2.3 bar | 2.0 | 2.0 bar | no | 0.3 bar |
+| 4.5 bar | 20 mm | 2.3 bar | 3.0 | 3.0 bar | yes | 0.0 bar |
+| 4.5 bar | 40 mm | 2.3 bar | 5.0 | 5.0 bar | yes | 0.0 bar |
+| 6.0 bar | 10 mm | 4.1 bar | 2.0 | 2.0 bar | no | 2.1 bar |
+| 6.0 bar | 20 mm | 4.1 bar | 3.0 | 3.0 bar | no | 1.1 bar |
+| 6.0 bar | 40 mm | 4.1 bar | 5.0 | 5.0 bar | yes | 0.0 bar |
+<!-- cushion:end -->
+```
+
+The pressure the pocket has to reach is `(p_s A_bore - F) / A_rod`, which at 6 bar and 200 N is 4.1 bar
+on the rod side, and the pressure it can reach is its compression ratio times atmosphere - 2, 3 and 5
+bar for a 10, 20 and 40 mm cushion on this cylinder's 10 mm of dead volume. So at 6 bar only the 40 mm
+cushion can balance the supply at all, and a 20 mm one is 1.1 bar short; no bleed setting fixes that,
+because the pocket never reaches a pressure that would decelerate anything. At 3 bar the balance pressure
+is 0.6 bar, below atmosphere, so at this load the cylinder does not need a cushion at all - the pocket
+is already over the balance pressure before the plunger closes - and the same cushion on the same
+cylinder at 6 bar is 1.1 bar short. That is the whole point of the table: the cushion's job is set by
+the supply and the load, not by the cylinder.
+
+What this is not: the whole answer. It is the necessary condition. When the ratio does reach the
+balance pressure the bleed decides whether the pressure builds in the time the piston takes to cross
+the cushion - too large and the pocket empties as fast as the piston compresses it, too small and the
+piston stops early - and that is a dynamic question with the piston's mass in it, which is the next
+piece rather than this one.
+
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -338,8 +384,13 @@ answer does not depend on the coefficient.
   parallel, 11.4 kN/m at the supply against the single-chamber 2.77, and a hundred newtons of extra
   load moves the piston 8.8 mm. Leakage past the piston seal is in now (`seal_leak_m3_s`, the section
   below): a 2 um gap at 4 bar drifts 659 mm/h and covers 10 mm in 55 s, and the leak is cubic in the
-  clearance - so a shut cylinder holds a position for as long as its seal allows and no longer. What
-  is still absent is cushioning at the end of the stroke. The volume of the hose is in now
+  clearance - so a shut cylinder holds a position for as long as its seal allows and no longer. Cushioning is a criterion now rather than an absence
+  (`cushion_rows`, the section above): the pocket's compression ratio `(L_cushion + dead) / dead` sets
+  the pressure it can reach, and the balance pressure is `(p_s A_bore - F) / A_rod`, so at 6 bar and
+  200 N the rod side needs 4.1 bar and only a 40 mm cushion on this cylinder's 10 mm of dead volume
+  reaches it - a 20 mm one is 1.1 bar short, and no bleed setting fixes that. What is still absent is
+  the other half: whether the pocket builds that pressure in the time the piston takes to cross the
+  cushion, which is the bleed and the piston's mass. The volume of the hose is in now
   (`hose_volume_m3`, the section above): a metre of 6 mm line is 16% of the trapped air, which is 16%
   off the gas spring and 8% off the frequency, and 30 J of air per cycle - so the spring table's numbers
   are the bare cylinder's and every real one is softer. It is a lumped volume with no line inertia in
