@@ -53,6 +53,45 @@ def spring_markdown(rows, masses_kg=MASSES_KG) -> str:
     return "\n".join(out)
 
 
+HOSE_LENGTHS = (0.0, 0.5, 1.0, 2.0, 5.0)
+
+
+def hose_rows(lengths=HOSE_LENGTHS, pressure_bar=6.0, mass_kg=20.0, bore_m=A.BORE_M,
+              rod_m=A.ROD_M, stroke_m=A.STROKE_M, dead_m=A.DEAD_M,
+              hose_bore_m=A.HOSE_BORE_M):
+    """The line's volume against the cylinder's: what it costs in spring, in frequency, and in air.
+
+    The Limits say the volume of the hose is absent. It is the cheapest of the missing pieces: the gas
+    spring is gamma p A^2 / V, so the hose enters V and nothing else, and the row at zero length has to
+    reproduce the spring table's 6 bar row for the section to be about the same cylinder.
+    """
+    a = A.piston_area_m2(bore_m, rod_m)
+    v = a * (stroke_m + dead_m)
+    p = pressure_bar * 1e5
+    k_bare = A.stiffness_n_per_m(a, v, p)
+    rows = []
+    for length in lengths:
+        v_hose = A.hose_volume_m3(length, hose_bore_m)
+        k = A.stiffness_n_per_m(a, v + v_hose, p)
+        rows.append({"length_m": length, "hose_cm3": 1e6 * v_hose,
+                     "of_the_air": v_hose / (v + v_hose),
+                     "stiffness_n_m": k, "over_bare": k / k_bare,
+                     "hz": A.natural_hz(k, mass_kg),
+                     "air_j": v_hose * A.specific_energy_j_per_m3(p),
+                     "chamber_j": v * A.specific_energy_j_per_m3(p)})
+    return rows
+
+
+def hose_markdown(rows) -> str:
+    out = ["| hose length | the line's air | of the trapped air | gas spring | of the bare spring | frequency, 20 kg | air to fill it, each cycle |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f m | %.1f cm3 | %.1f%% | %.0f N/m | %.3f | %.2f Hz | %.0f J |" % (
+            r["length_m"], r["hose_cm3"], 100.0 * r["of_the_air"], r["stiffness_n_m"],
+            r["over_bare"], r["hz"], r["air_j"]))
+    return "\n".join(out)
+
+
 def flow_rows(downstream_bar=DOWNSTREAM_BAR, supply_pa=A.SUPPLY_PA, valve_mm2=1.0,
               bore_m=A.BORE_M, rod_m=A.ROD_M):
     a = A.piston_area_m2(bore_m, rod_m)
@@ -127,18 +166,21 @@ def leak_rows(clearances_um=CLEARANCES_UM, pressures_bar=LEAK_BARS, seal_length_
     return rows
 
 
-def leak_markdown(rows) -> str:
-    import textwrap
+def leak_table(rows) -> str:
     out = ["| radial clearance | pressure | leak | drift | seconds to move 10 mm |",
            "| ---: | ---: | ---: | ---: | ---: |"]
     for r in rows:
         out.append("| %d um | %d bar | %.0f mm3/s | %.0f mm/h | %.1f s |" % (
             r["clearance_um"], r["pressure_bar"], r["leak_mm3_s"], r["drift_mm_per_h"],
             r["seconds_per_10mm"]))
-    out.append("")
+    return "\n".join(out)
+
+
+def leak_note(rows) -> str:
+    import textwrap
     tight = [r for r in rows if r["clearance_um"] == 2 and r["pressure_bar"] == 4][0]
     wide = [r for r in rows if r["clearance_um"] == 20 and r["pressure_bar"] == 4][0]
-    out.append(textwrap.fill(
+    return textwrap.fill(
         "The leak is cubic in the clearance, so the table is not a gentle one: a 2 um gap at 4 bar "
         "drifts %.0f mm/h and covers 10 mm in %.0f seconds, and a 20 um gap - a worn seal, not a "
         "failed one - covers the same 10 mm in %.1f seconds. The 5 um row at 8 bar and the 10 um row "
@@ -149,8 +191,12 @@ def leak_markdown(rows) -> str:
         "long as the seal allows. That this is a plain annulus makes every number here an upper "
         "bound - a lip seal is not one, and its leak is smaller by orders of magnitude - but the "
         "shape of the answer does not depend on the coefficient." % (
-            tight["drift_mm_per_h"], tight["seconds_per_10mm"], wide["seconds_per_10mm"]), width=92))
-    return "\n".join(out)
+            tight["drift_mm_per_h"], tight["seconds_per_10mm"], wide["seconds_per_10mm"]), width=92)
+
+
+def leak_markdown(rows) -> str:
+    """The table and the paragraph under it, which is what the README block carries."""
+    return leak_table(rows) + "\n\n" + leak_note(rows)
 
 
 def friction_rows(pressures_bar=(0.5, 1.0, 2.0, 4.0, 6.0, 8.0), coulomb_n=20.0,
@@ -179,20 +225,27 @@ def friction_rows(pressures_bar=(0.5, 1.0, 2.0, 4.0, 6.0, 8.0), coulomb_n=20.0,
     return rows
 
 
-def friction_markdown(rows, coulomb_n=20.0, seal_fraction=0.05) -> str:
+def friction_table(rows) -> str:
     out = ["| supply | theoretical push | seal friction | useful push | delivered |",
            "| ---: | ---: | ---: | ---: | ---: |"]
     for r in rows:
         out.append("| %.1f bar | %.0f N | %.0f N | %.0f N | %.0f%% |" % (
             r["pressure_bar"], r["theoretical_n"], r["friction_n"], r["useful_n"],
             100.0 * r["delivered"] if r["delivered"] is not None else 0.0))
-    out.append("")
+    return "\n".join(out)
+
+
+def friction_note(rows, coulomb_n=20.0, seal_fraction=0.05) -> str:
     area = rows[0]["area_m2"]
     p_min = coulomb_n / (area * (1.0 - seal_fraction))
-    out.append("A seal of %.0f N of breakaway plus %.0f%% of the force it is holding leaves nothing "
-               "below %.2f bar, whatever the load is: %.0f N against an area of %.2f cm2."
-               % (coulomb_n, 100.0 * seal_fraction, p_min / 1e5, coulomb_n, 1e4 * area))
-    return "\n".join(out)
+    return ("A seal of %.0f N of breakaway plus %.0f%% of the force it is holding leaves nothing "
+            "below %.2f bar, whatever the load is: %.0f N against an area of %.2f cm2."
+            % (coulomb_n, 100.0 * seal_fraction, p_min / 1e5, coulomb_n, 1e4 * area))
+
+
+def friction_markdown(rows, coulomb_n=20.0, seal_fraction=0.05) -> str:
+    """The table and the line under it, which is what the README block carries."""
+    return friction_table(rows) + "\n\n" + friction_note(rows, coulomb_n, seal_fraction)
 
 
 EXPONENTS = (1.0, 1.1, 1.2, 1.3, 1.4)
@@ -311,7 +364,7 @@ def to_html(md):
     return "".join(out)
 
 
-def page(force, spring, flow, energy, fric, poly, two, leak):
+def page(force, spring, hose, flow, energy, fric, poly, two, leak):
     DOCS.mkdir(exist_ok=True)
     css = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
            "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"
@@ -325,14 +378,15 @@ def page(force, spring, flow, energy, fric, poly, two, leak):
             "pressure ratio of 0.53, and the air itself is the expensive part.</p>",
             "<h2>Force</h2>", to_html(force_markdown(force)),
             "<h2>The gas spring, which is the pressure</h2>", to_html(spring_markdown(spring)),
+            "<h2>The hose is volume, before it is anything else</h2>", to_html(hose_markdown(hose)),
             "<h2>The valve chokes</h2>", to_html(flow_markdown(flow)),
             "<h2>What the air costs</h2>", to_html(energy_markdown(energy)),
-            "<h2>What the seal costs</h2>", to_html(friction_markdown(fric)),
+            "<h2>What the seal costs</h2>", to_html(friction_table(fric)),
             "<h2>The exponent between isothermal and adiabatic</h2>", to_html(polytropic_markdown(poly)),
             "<h2>Two chambers, and the spring that is only there with the valve shut</h2>",
             to_html(two_chamber_markdown(two)),
             "<h2>What a shut cylinder does about holding a position</h2>",
-            to_html(leak_markdown(leak))]
+            to_html(leak_table(leak))]
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -344,6 +398,8 @@ def main():
     energy = energy_rows()
     replace_block("force", force_markdown(force))
     replace_block("spring", spring_markdown(spring))
+    hose = hose_rows()
+    replace_block("hose", hose_markdown(hose))
     replace_block("flow", flow_markdown(flow))
     replace_block("energy", energy_markdown(energy))
     fric = friction_rows()
@@ -357,7 +413,7 @@ def main():
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
          "friction": fric, "polytropic": poly, "two_chamber": two}, indent=1))
-    page(force, spring, flow, energy, fric, poly, two, leak)
+    page(force, spring, hose, flow, energy, fric, poly, two, leak)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
     print(flow_markdown(flow)); print(); print(energy_markdown(energy)); print()
     print(friction_markdown(fric)); print(); print(polytropic_markdown(poly)); print()

@@ -176,6 +176,27 @@ check("the README quotes the leak table, row for row",
                                   "README.md")).read()
           for ln in bench.leak_markdown(_leak).splitlines() if ln.startswith("|")))
 
+# the hose is volume and nothing else: the spring is gamma p A^2 / V, so k V has to be constant
+_hose = bench.hose_rows()
+_v_bare = A.piston_area_m2(A.BORE_M, A.ROD_M) * (A.STROKE_M + A.DEAD_M)
+check("a hose of no length is the bare cylinder the spring table already carries",
+      abs(_hose[0]["stiffness_n_m"]
+          - [r for r in bench.spring_rows() if r["pressure_bar"] == 6.0][0]["stiffness_n_m"]) < 1e-9,
+      _hose[0]["stiffness_n_m"])
+check("the gas spring times the trapped volume is the same at every hose length",
+      all(abs(r["stiffness_n_m"] * (_v_bare + A.hose_volume_m3(r["length_m"]))
+              - _hose[0]["stiffness_n_m"] * _v_bare) < 1e-6 for r in _hose))
+check("the air to fill the line is the line's volume at the supply's energy density",
+      all(abs(r["air_j"] - A.hose_volume_m3(r["length_m"]) * A.specific_energy_j_per_m3(6.0e5)) < 1e-9
+          for r in _hose))
+check("the README quotes the hose table",
+      all(line in readme for line in bench.hose_markdown(_hose).splitlines() if line.startswith("|")))
+_page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "docs", "index.html")).read()
+check("every row on the page is a row of a table, not a paragraph that landed in one",
+      all(w > 1 for w in [r.count("<td>") + r.count("<th>") for r in _page.split("<tr>")[1:]]),
+      sorted({r.count("<td>") + r.count("<th>") for r in _page.split("<tr>")[1:]}))
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

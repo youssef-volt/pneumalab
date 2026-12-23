@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 61 checks
+python3 tests/test_pneumalab.py        # 66 checks
 ```
 
 ## Force
@@ -49,6 +49,38 @@ python3 -c "import bench; print(bench.spring_markdown(bench.spring_rows()))"
 | 8 bar | 11.2 bar | 3686 N/m | 9.7 Hz | 4.3 Hz | 2.2 Hz |
 <!-- spring:end -->
 ```
+
+## The hose is volume, before it is anything else
+
+The gas spring is `gamma p A^2 / V`, so the first thing a line between the valve and the cylinder does
+is add to `V`. A metre of 6 mm hose holds 28.3 cm3 against this cylinder's 145, so it is 16% of the air
+the piston is squeezing, 16% off the spring and 8% off the frequency - and it is air that has to be
+made and dumped on every cycle, 30 J of it at 6 bar against the chamber's 155.
+
+```bash
+python3 -c "import bench; print(bench.hose_markdown(bench.hose_rows()))"
+```
+```
+<!-- hose:start -->
+| hose length | the line's air | of the trapped air | gas spring | of the bare spring | frequency, 20 kg | air to fill it, each cycle |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.0 m | 0.0 cm3 | 0.0% | 2765 N/m | 1.000 | 1.87 Hz | 0 J |
+| 0.5 m | 14.1 cm3 | 8.9% | 2519 N/m | 0.911 | 1.79 Hz | 15 J |
+| 1.0 m | 28.3 cm3 | 16.3% | 2314 N/m | 0.837 | 1.71 Hz | 30 J |
+| 2.0 m | 56.5 cm3 | 28.0% | 1989 N/m | 0.720 | 1.59 Hz | 60 J |
+| 5.0 m | 141.4 cm3 | 49.3% | 1400 N/m | 0.507 | 1.33 Hz | 151 J |
+<!-- hose:end -->
+```
+
+Five metres of line halves the spring, 2765 to 1400 N/m, and takes the frequency from 1.9 to 1.3 Hz on
+20 kg - the difference between a stiff little axis and a soft one, bought with nothing but the length
+of the plumbing. The row at zero length is the spring table's 6 bar row, which is the check that this
+is the same cylinder and not a second one.
+
+What the volume does not do is slow the air down. This is a lumped volume, and the wave that travels in
+a line is a separate question: the quarter wave of a metre of air is 86 Hz at 343 m/s, forty-six times
+this axis's frequency, so the lumped volume is the right model at these speeds - but it is a model, and
+the line's own inertia is not in it. Cushioning at the end of the stroke is still absent.
 
 ## The valve chokes, and that is the speed limit
 
@@ -266,7 +298,11 @@ answer does not depend on the coefficient.
   load moves the piston 8.8 mm. Leakage past the piston seal is in now (`seal_leak_m3_s`, the section
   below): a 2 um gap at 4 bar drifts 659 mm/h and covers 10 mm in 55 s, and the leak is cubic in the
   clearance - so a shut cylinder holds a position for as long as its seal allows and no longer. What
-  is still absent is cushioning at the end of the stroke and the volume of the hose, and the clearance
+  is still absent is cushioning at the end of the stroke. The volume of the hose is in now
+  (`hose_volume_m3`, the section above): a metre of 6 mm line is 16% of the trapped air, which is 16%
+  off the gas spring and 8% off the frequency, and 30 J of air per cycle - so the spring table's numbers
+  are the bare cylinder's and every real one is softer. It is a lumped volume with no line inertia in
+  it, and the clearance
   here is a plain annulus rather than a lip seal, which makes every number an upper bound. And every stiffness here is a
   closed-port one: with the valve open the supply fixes the chamber pressure and there is no gas
   spring left. No differential cylinder. Friction is in (`friction_rows`, the section above), as a

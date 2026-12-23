@@ -52,6 +52,25 @@ def force_n(pressure_pa: float, area_m2: float) -> float:
     return pressure_pa * area_m2
 
 
+#: the line between the valve and the cylinder: 6 mm bore is the usual size on a 32 mm cylinder
+HOSE_BORE_M = 0.006
+
+
+def hose_volume_m3(length_m: float, bore_m: float = HOSE_BORE_M) -> float:
+    """The air the hose holds, m3 - which is chamber volume the gas spring has to fill as well.
+
+    A hose is not a pipe in the aerodynamic sense at the speeds a pneumatic axis runs at; what it is,
+    first of all, is volume. The gas spring is ``gamma p A^2 / V`` and the hose is inside ``V``, so a
+    metre of 6 mm line is a fifth of this cylinder's trapped air and a fifth off its stiffness - and it
+    is air that has to be made and dumped every cycle.
+    """
+    if length_m < 0.0:
+        raise ValueError("a length is not negative")
+    if bore_m <= 0.0:
+        raise ValueError("a bore is positive")
+    return math.pi * (0.5 * bore_m) ** 2 * length_m
+
+
 def bulk_modulus_pa(pressure_pa: float, gamma: float = GAMMA) -> float:
     """The air's own bulk modulus: gamma times the pressure, so it is not a property of the gas alone.
 
