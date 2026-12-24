@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 84 checks
+python3 tests/test_pneumalab.py        # 89 checks
 ```
 
 ## Force
@@ -414,6 +414,55 @@ cushion and no cushion at all. What is still absent is the piston's mass: this i
 against a piston held at constant speed, so it says whether the pressure arrives in time, not how much
 of the kinetic energy it absorbs when it does.
 
+## What the cushion has to absorb, which the pressure criterion does not ask
+
+The criterion above asks whether the pocket can reach the pressure that balances the supply and the
+load, and the integration beside it asks whether it gets there in time. Neither has the piston's mass
+in it, which the Limits name as the omission, and the omission matters because a pressure that
+balances the drive brings the net force to zero and leaves the piston moving. What stops a piston is
+an energy, not a pressure: the pocket has to absorb the piston's kinetic energy *and* the work the
+drive does over the cushion's length, and on this cylinder the second of those is the larger.
+
+```bash
+python3 -c "from pneumalab import air as A; print(A.cushion_energy_markdown(A.cushion_energy_rows()))"
+```
+```
+<!-- cushion_energy:start -->
+| the piston | the bleed | it stops | the travel it takes | the pressure at the end | the drive's work over that travel | what the pocket absorbed | its kinetic energy |
+| ---: | ---: | :--- | ---: | ---: | ---: | ---: | ---: |
+| 5 kg | none | no | 40.0 mm | 5.00 bar | 11.3 J | 5.6 J | 0.2 J |
+| 5 kg | 0.50 mm | no | 40.0 mm | 4.75 bar | 11.3 J | 5.4 J | 0.2 J |
+| 10 kg | none | no | 40.0 mm | 5.00 bar | 11.3 J | 5.6 J | 0.4 J |
+| 10 kg | 0.50 mm | no | 40.0 mm | 4.66 bar | 11.3 J | 5.4 J | 0.4 J |
+| 20 kg | none | no | 40.0 mm | 5.00 bar | 11.3 J | 5.6 J | 0.9 J |
+| 20 kg | 0.50 mm | no | 40.0 mm | 4.55 bar | 11.3 J | 5.3 J | 0.9 J |
+| 50 kg | none | no | 40.0 mm | 5.00 bar | 11.3 J | 5.6 J | 2.2 J |
+| 50 kg | 0.50 mm | no | 40.0 mm | 4.39 bar | 11.3 J | 5.2 J | 2.2 J |
+
+The pressure criterion above says this cushion can stop the piston - a 40 mm pocket reaches
+5.00 bar against the 4.09 bar that balances the drive - and the energy says it does not. The
+drive pushes with 283 N for as long as the piston is in the cushion, so forty millimetres of
+travel is 11.3 J of work before the piston's own 2.2 J is counted, and the pocket's whole
+compression is 5.6 J: it absorbs 5.6 J of the 13.6 J that arrives. The light piston is the
+control, and it fails for the same reason the heavy one does - at 5 kg the kinetic energy is
+only 0.2 J, so what the cushion cannot take is the drive's work and not the mass's. That is
+the omission the Limits name, and it says what the section above could not: a cushion is
+sized by the energy it has to absorb, and a criterion on pressure alone will pass a cushion
+that bottoms out.
+<!-- cushion_energy:end -->
+```
+
+The rows say something the pressure criterion cannot: the 40 mm pocket reaches 5.00 bar against the
+4.09 bar that balances the drive, which the section above reads as a cushion that works, and the
+energy says it does not work at any of these masses. The drive pushes with 283 N for the whole 40 mm,
+which is 11.3 J before the piston's own kinetic energy is counted, and the pocket's whole compression
+is 5.6 J - so 13.6 J arrives and 5.6 J is absorbed, and the piston reaches the end of the cushion
+every time. The light piston is the control: at 5 kg its kinetic energy is 0.2 J, so what the cushion
+cannot take is the drive's work and not the mass's, and a criterion on pressure alone passes a cushion
+that bottoms out. The bleed rows are the other half of it: opening the bleed lowers the pressure the
+pocket reaches (5.00 to 4.75 bar at half a millimetre) and takes a tenth of a joule off what it
+absorbs, so the bleed softens the piston and does not size the cushion.
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -436,8 +485,12 @@ of the kinetic energy it absorbs when it does.
   reaches it - a 20 mm one is 1.1 bar short, and no bleed setting fixes that. The other half is in now
   (`cushion_build_rows`, the section below): the pocket is integrated against the bleed while the
   piston compresses it, and half a millimetre of hole takes it from 122% of the pressure it needs to
-  98% - the difference between a cushion and none. What is still absent is the piston's mass, so the
-  integration says whether the pressure arrives in time and not how much kinetic energy it absorbs. The volume of the hose is in now
+  98% - the difference between a cushion and none. The piston's mass is in now
+  (`cushion_energy_rows`, the section below), and it changes the answer: the pressure criterion passes
+  this cushion (5.00 bar against the 4.09 the drive needs) while the energy says it bottoms out, because
+  the drive does 11.3 J of work over the 40 mm and the pocket's whole compression is 5.6 J. So what
+  stops a piston is an energy and not a pressure, and a cushion sized on pressure alone is a cushion
+  that reaches the end of its stroke. The volume of the hose is in now
   (`hose_volume_m3`, the section above): a metre of 6 mm line is 16% of the trapped air, which is 16%
   off the gas spring and 8% off the frequency, and 30 J of air per cycle - so the spring table's numbers
   are the bare cylinder's and every real one is softer. It is a lumped volume with no line inertia in

@@ -262,6 +262,30 @@ check("the bleed that just fails is the half-millimetre one",
 check("the README quotes the cushion-build table",
       all(ln in readme for ln in A.cushion_build_table(_cb).splitlines()))
 
+_ce = A.cushion_energy_rows()
+_shut = [r for r in _ce if r["bleed_m2"] == 0.0]
+_bleed = [r for r in _ce if r["bleed_m2"] > 0.0]
+check("the shut pocket absorbs the isothermal compression work and nothing else",
+      all(abs(r["pocket_j"]
+              - 1e5 * A.piston_area_m2(A.BORE_M, A.ROD_M) * (0.040 + A.DEAD_M)
+              * math.log(r["p_end_bar"] / 1.0)) < 0.25 for r in _shut),
+      [(round(r["pocket_j"], 2), r["p_end_bar"]) for r in _shut])
+check("and the pressure criterion passes a cushion the energy says bottoms out",
+      all(r["p_end_bar"] > r["p_need_bar"] for r in _shut)
+      and not any(r["stopped"] for r in _ce)
+      and all(r["drive_j"] > r["pocket_j"] for r in _ce),
+      [(r["mass_kg"], round(r["drive_j"], 1), round(r["pocket_j"], 1)) for r in _shut])
+check("the light piston is the control: its kinetic energy is a tenth of the drive's work",
+      _shut[0]["kinetic_j"] < 0.1 * _shut[0]["drive_j"]
+      and _shut[-1]["kinetic_j"] > 4.0 * _shut[0]["kinetic_j"],
+      [(r["mass_kg"], r["kinetic_j"]) for r in _shut])
+check("and the bleed softens the piston by lowering what the pocket reaches, not by absorbing more",
+      all(b["p_end_bar"] < s["p_end_bar"] for b, s in zip(_bleed, _shut))
+      and all(b["pocket_j"] < s["pocket_j"] for b, s in zip(_bleed, _shut)),
+      [(round(b["p_end_bar"], 2), round(s["p_end_bar"], 2)) for b, s in zip(_bleed, _shut)])
+check("the README quotes the cushion-energy table and the paragraph that reads it",
+      A.cushion_energy_markdown(A.cushion_energy_rows()) in readme)
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

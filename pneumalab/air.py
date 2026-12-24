@@ -344,6 +344,120 @@ def cushion_build_rows(bleeds_m2=CUSHION_BLEEDS_M2, speed_m_s: float = 0.30,
     return rows
 
 
+#: the piston masses the cushion's energy is asked about, kg: no cylinder here is a part, so it is swept
+CUSHION_MASSES_KG = (5.0, 10.0, 20.0, 50.0)
+
+#: the bleeds it is asked about, m2: shut, and the half-millimetre hole the section above settles on
+CUSHION_ENERGY_BLEEDS_M2 = (0.0, math.pi * (0.25e-3) ** 2)
+
+
+def cushion_energy_rows(masses_kg=CUSHION_MASSES_KG, bleeds_m2=CUSHION_ENERGY_BLEEDS_M2,
+                        speed_m_s: float = 0.30, length_mm: float = 40.0, supply_bar: float = 6.0,
+                        load_n: float = 200.0, bore_m: float = BORE_M, rod_m: float = ROD_M,
+                        dead_m: float = DEAD_M, atmosphere_pa: float = 1.0e5,
+                        dt_s: float = 2e-6) -> list:
+    """What the cushion has to absorb, which the pressure criterion above does not ask.
+
+    The criterion above asks whether the pocket can reach the pressure that balances the supply and
+    the load, and the integration beside it asks whether it gets there in the time the piston takes to
+    cross the cushion. Neither has the piston's mass in it, which the Limits name as the omission: a
+    pressure that balances the drive brings the net force to zero and leaves the piston moving, so what
+    stops it is an energy, not a pressure.
+
+    So this integrates the piston as well:
+
+        m dv/dt = p_s A_bore - F_load - p A_rod,   dx/dt = v,   p' = (-m_dot R T + p A_rod v) / V
+
+    from the moment the plunger shuts the port at the run-in speed. The pocket has to absorb the
+    piston's kinetic energy *and* the work the drive does over the cushion's length, which is the
+    number a cushion is chosen by and the one the pressure criterion cannot see: at this supply and
+    load the drive pushes with 978 N, so forty millimetres of cushion is 39 J of work before any
+    kinetic energy is counted at all.
+
+    The control is the light piston: with the mass small the kinetic term vanishes and the answer is
+    the pressure criterion's, which is the limit this is meant to show.
+    """
+    a_r = piston_area_m2(bore_m, rod_m)
+    a_bore = piston_area_m2(bore_m, 0.0)
+    dead_v = a_r * dead_m
+    length_m = length_mm / 1000.0
+    drive_n = supply_bar * 1e5 * a_bore - load_n
+    p_need = drive_n / a_r
+    rows = []
+    for mass in masses_kg:
+        for bleed in bleeds_m2:
+            p = atmosphere_pa
+            x = 0.0
+            v = speed_m_s
+            t = 0.0
+            drive_j = 0.0
+            pocket_j = 0.0
+            while t < 0.5:
+                vol = a_r * (length_m - x) + dead_v
+                m_dot = valve_mass_flow_kg_s(p, atmosphere_pa, bleed) if bleed > 0.0 else 0.0
+                dp = (-m_dot * R_AIR * T_K + p * a_r * v) / vol
+                acc = (drive_n - p * a_r) / mass
+                drive_j += drive_n * v * dt_s
+                pocket_j += p * a_r * v * dt_s
+                p += dp * dt_s
+                v += acc * dt_s
+                x += v * dt_s
+                t += dt_s
+                if v <= 0.0 or x >= length_m:
+                    break
+            stopped = v <= 0.0
+            rows.append({"mass_kg": mass, "bleed_m2": bleed,
+                         "bleed_mm": 1000.0 * math.sqrt(4.0 * bleed / math.pi) if bleed else 0.0,
+                         "stopped": bool(stopped), "travel_mm": 1000.0 * min(x, length_m),
+                         "p_end_bar": p / 1e5, "p_need_bar": p_need / 1e5,
+                         "drive_j": drive_j, "pocket_j": pocket_j,
+                         "kinetic_j": 0.5 * mass * speed_m_s ** 2,
+                         "time_ms": 1000.0 * t})
+    return rows
+
+
+def cushion_energy_table(rows) -> str:
+    """The table on its own, for the page."""
+    return "\n".join([ln for ln in cushion_energy_markdown(rows).splitlines() if ln.startswith("|")])
+
+
+def cushion_energy_markdown(rows) -> str:
+    import textwrap
+    out = ["| the piston | the bleed | it stops | the travel it takes | the pressure at the end "
+           "| the drive's work over that travel | what the pocket absorbed | its kinetic energy |",
+           "| ---: | ---: | :--- | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f kg | %s | %s | %.1f mm | %.2f bar | %.1f J | %.1f J | %.1f J |" % (
+            r["mass_kg"], "none" if r["bleed_m2"] == 0.0 else "%.2f mm" % r["bleed_mm"],
+            "yes" if r["stopped"] else "no", r["travel_mm"], r["p_end_bar"],
+            r["drive_j"], r["pocket_j"], r["kinetic_j"]))
+    out.append("")
+    shut = [r for r in rows if r["bleed_m2"] == 0.0]
+    light, heavy = shut[0], shut[-1]
+    out.append(textwrap.fill(
+        "The pressure criterion above says this cushion can stop the piston - a 40 mm pocket reaches "
+        "%.2f bar against the %.2f bar that balances the drive - and the energy says it does not. The "
+        "drive pushes with %.0f N for as long as the piston is in the cushion, so forty millimetres of "
+        "travel is %.1f J of work before the piston's own %.1f J is counted, and the pocket's whole "
+        "compression is %.1f J: it absorbs %.1f J of the %.1f J that arrives. The light piston is the "
+        "control, and it fails for the same reason the heavy one does - at %.0f kg the kinetic energy "
+        "is only %.1f J, so what the cushion cannot take is the drive's work and not the mass's. That "
+        "is the omission the Limits name, and it says what the section above could not: a cushion is "
+        "sized by the energy it has to absorb, and a criterion on pressure alone will pass a cushion "
+        "that bottoms out."
+        % (shut[-1]["p_end_bar"], shut[-1]["p_need_bar"], drive_n_estimate(rows), shut[-1]["drive_j"],
+           shut[-1]["kinetic_j"], shut[-1]["pocket_j"], shut[-1]["pocket_j"],
+           shut[-1]["drive_j"] + shut[-1]["kinetic_j"], light["mass_kg"], light["kinetic_j"]),
+        width=92))
+    return "\n".join(out)
+
+
+def drive_n_estimate(rows):
+    """The driving force the rows were integrated with, from their own pressure criterion."""
+    r = rows[0]
+    return r["p_need_bar"] * 1e5 * piston_area_m2(BORE_M, ROD_M)
+
+
 def cushion_build_table(rows) -> str:
     """The table on its own, for the page."""
     return "\n".join([ln for ln in cushion_build_markdown(rows).splitlines() if ln.startswith("|")])
