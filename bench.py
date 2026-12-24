@@ -115,6 +115,67 @@ def flow_markdown(rows) -> str:
     return "\n".join(out)
 
 
+def valve_gain_rows(downstream_bar=DOWNSTREAM_BAR, supply_pa=A.SUPPLY_PA,
+                    valve_mm2=1.0, step_mm2=1e-3):
+    """The valve's incremental gain, which is flat until the chamber comes up to the supply.
+
+    The flow through an orifice is exactly linear in its area while the flow is choked, so below a
+    pressure ratio of 0.53 the gain from spool area to mass flow is one number and the actuator's
+    speed is proportional to the command. Above it the same orifice is subsonic and the gain falls as
+    the chamber pressure approaches the supply - which is where a pneumatic axis stops being linear,
+    and it is the half of "nothing about control" that needs no loop to state: a loop whose gain was
+    set at the low end of the stroke is hot at the top of it, and the ratio between the two ends is
+    what this table is.
+    """
+    a = valve_mm2 * 1e-6
+    d = step_mm2 * 1e-6
+    rows = []
+    choked_gain = None
+    for p2 in downstream_bar:
+        lo = A.valve_mass_flow_kg_s(supply_pa, p2 * 1e5, a)
+        hi = A.valve_mass_flow_kg_s(supply_pa, p2 * 1e5, a + d)
+        gain = (hi - lo) / d
+        if choked_gain is None:
+            choked_gain = gain
+        rows.append({"downstream_bar": p2, "ratio": p2 * 1e5 / supply_pa,
+                     "choked": p2 * 1e5 / supply_pa <= A.CRITICAL_RATIO,
+                     "gain_kg_s_per_m2": gain,
+                     "relative": gain / choked_gain if choked_gain else 1.0})
+    return rows
+
+
+def valve_gain_markdown(rows) -> str:
+    import textwrap
+    out = ["| chamber pressure | pressure ratio | regime | the valve's gain | against the choked gain |",
+           "| ---: | ---: | --- | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f bar | %.2f | %s | %.0f kg/s per m2 | %.2fx |" % (
+            r["downstream_bar"], r["ratio"], "choked" if r["choked"] else "subsonic",
+            r["gain_kg_s_per_m2"], r["relative"]))
+    out.append("")
+    choked = [r for r in rows if r["choked"]]
+    sub = [r for r in rows if not r["choked"]]
+    worst = min(sub, key=lambda r: r["relative"]) if sub else None
+    out.append(textwrap.fill(
+        "The choked rows are one number to the digit - %.0f kg/s per square metre of valve, the same "
+        "at %.1f bar in the chamber as at %.1f - because a choked orifice's flow is linear in its "
+        "area and the downstream pressure does not enter it. That is the half of the stroke a fixed "
+        "gain is right on. Above the 0.53 ratio the flow becomes subsonic and the gain falls away: "
+        "%.2fx at %.1f bar and %.2fx at %.1f bar against the choked value, because the orifice is "
+        "being asked to pass air into a chamber that is nearly at the supply. So the same spool "
+        "movement that gives one speed at the bottom of the stroke gives %.2f of it at the top, and a "
+        "controller with one gain is either slow at the bottom or hot at the top. What this file "
+        "still does not have is the loop itself - this is the plant's gain, not a tuned axis." % (
+            choked[0]["gain_kg_s_per_m2"] if choked else 0.0,
+            choked[0]["downstream_bar"] if choked else 0.0,
+            choked[-1]["downstream_bar"] if choked else 0.0,
+            sub[0]["relative"] if sub else 1.0, sub[0]["downstream_bar"] if sub else 0.0,
+            worst["relative"] if worst else 1.0, worst["downstream_bar"] if worst else 0.0,
+            worst["relative"] if worst else 1.0),
+        width=92))
+    return "\n".join(out)
+
+
 def energy_rows(pressures_bar=PRESSURES_BAR, litres=(1.0, 10.0, 100.0)):
     rows = []
     for p in pressures_bar:
@@ -476,6 +537,7 @@ def main():
     hose = hose_rows()
     replace_block("hose", hose_markdown(hose))
     replace_block("flow", flow_markdown(flow))
+    replace_block("valve_gain", valve_gain_markdown(valve_gain_rows()))
     sil = silencer_rows()
     replace_block("silencer", silencer_markdown(sil))
     replace_block("energy", energy_markdown(energy))

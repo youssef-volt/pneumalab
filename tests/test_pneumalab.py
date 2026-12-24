@@ -83,6 +83,28 @@ for _name, _block in (("force", bench.force_markdown(bench.force_rows())),
         if _line.startswith("|"):
             check("the README quotes the %s table" % _name, _line in readme, _line)
 
+# --- the valve's gain, which is the flow table differentiated ------------------------------
+_vg = bench.valve_gain_rows()
+_choked = [r for r in _vg if r["choked"]]
+_sub = [r for r in _vg if not r["choked"]]
+check("a choked orifice's gain is one number, whatever the chamber pressure is",
+      len(_choked) >= 3 and all(abs(r["gain_kg_s_per_m2"] - _choked[0]["gain_kg_s_per_m2"]) < 1e-9
+                                for r in _choked),
+      [round(r["gain_kg_s_per_m2"], 3) for r in _choked])
+check("and it falls as the chamber comes up to the supply, monotonically",
+      len(_sub) >= 2 and all(b["gain_kg_s_per_m2"] < a["gain_kg_s_per_m2"]
+                             for a, b in zip(_sub, _sub[1:]))
+      and all(r["gain_kg_s_per_m2"] < _choked[0]["gain_kg_s_per_m2"] for r in _sub),
+      [round(r["relative"], 3) for r in _sub])
+check("the gain the table reports is the flow table's flow differentiated, not a second model",
+      all(abs((bench.valve_gain_rows(downstream_bar=(r["downstream_bar"],))[0]["gain_kg_s_per_m2"]
+               * 1e-6) - (A.valve_mass_flow_kg_s(A.SUPPLY_PA, r["downstream_bar"] * 1e5, 1.001e-6)
+                           - A.valve_mass_flow_kg_s(A.SUPPLY_PA, r["downstream_bar"] * 1e5, 1.0e-6))
+              / 1e-3) < 1e-6 for r in _vg))
+for _line in bench.valve_gain_markdown(_vg).splitlines():
+    if _line.startswith("|"):
+        check("the README quotes the valve-gain table", _line in readme, _line)
+
 # --- what the seal costs, and the pressure below which nothing moves ----------------------
 _fr = bench.friction_rows()
 check("the push area is the force table's, so the two tables are the same cylinder",

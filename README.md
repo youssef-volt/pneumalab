@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 89 checks
+python3 tests/test_pneumalab.py        # 99 checks
 ```
 
 ## Force
@@ -104,6 +104,47 @@ python3 -c "import bench; print(bench.flow_markdown(bench.flow_rows()))"
 | 5.5 bar | 0.92 | subsonic | 0.64 g/s | 131 mm/s |
 <!-- flow:end -->
 ```
+
+## The valve's gain, which is flat until the chamber comes up to the supply
+
+The flow table says the speed is the same at 1 bar in the chamber as at 3. That is a statement about
+the flow; the statement about a controller is its derivative. An orifice's flow is exactly linear in
+its area while it is choked, so the gain from spool movement to mass flow is one number over the
+whole choked half of the stroke - and then it is not, because the same orifice is subsonic once the
+chamber is above 0.53 of the supply.
+
+```bash
+python3 -c "import bench; print(bench.valve_gain_markdown(bench.valve_gain_rows()))"
+```
+```
+<!-- valve_gain:start -->
+| chamber pressure | pressure ratio | regime | the valve's gain | against the choked gain |
+| ---: | ---: | --- | ---: | ---: |
+| 1.0 bar | 0.17 | choked | 1133 kg/s per m2 | 1.00x |
+| 2.0 bar | 0.33 | choked | 1133 kg/s per m2 | 1.00x |
+| 3.0 bar | 0.50 | choked | 1133 kg/s per m2 | 1.00x |
+| 4.5 bar | 0.75 | subsonic | 1001 kg/s per m2 | 0.88x |
+| 5.5 bar | 0.92 | subsonic | 645 kg/s per m2 | 0.57x |
+
+The choked rows are one number to the digit - 1133 kg/s per square metre of valve, the same
+at 1.0 bar in the chamber as at 3.0 - because a choked orifice's flow is linear in its area
+and the downstream pressure does not enter it. That is the half of the stroke a fixed gain
+is right on. Above the 0.53 ratio the flow becomes subsonic and the gain falls away: 0.88x
+at 4.5 bar and 0.57x at 5.5 bar against the choked value, because the orifice is being asked
+to pass air into a chamber that is nearly at the supply. So the same spool movement that
+gives one speed at the bottom of the stroke gives 0.57 of it at the top, and a controller
+with one gain is either slow at the bottom or hot at the top. What this file still does not
+have is the loop itself - this is the plant's gain, not a tuned axis.
+<!-- valve_gain:end -->
+```
+
+This is the half of the Limits' "nothing about control" that needs no loop to state. A pneumatic axis
+that spends its stroke between 1 bar and 5.5 bar asks its valve for the same command and gets 57% of
+the flow at the top of the stroke that it got at the bottom, so a controller with one gain is either
+slow at the bottom or hot at the top - and that is before any of the other things that vary, the
+trapped volume growing as the piston moves and the air's bulk modulus being its own pressure. What is
+still absent is the loop: this is the plant's gain, not a tuned axis, and the file still has no valve
+command, no position feedback and nothing to say about how such an axis would hold a position.
 
 ## The silencer on the exhaust, which is an orifice in series with the valve
 
