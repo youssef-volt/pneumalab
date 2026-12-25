@@ -124,6 +124,81 @@ def piston_speed_m_s(upstream_pa: float, downstream_pa: float, valve_area_m2: fl
     return valve_flow_m3_s(upstream_pa, downstream_pa, valve_area_m2, cd, t_k) / piston_area_m2_
 
 
+#: a proportional valve's smallest commandable opening, as a fraction of its full area. Supplied: a
+#: real valve's resolution is a datasheet number, and it is the one that decides how tight a loop can
+#: hold, so it is swept rather than chosen.
+VALVE_RESOLUTIONS = (0.001, 0.005, 0.01, 0.05, 0.10)
+#: the full valve area these are fractions of, m2: a 1 mm bore spool port, which is the size the
+#: speed tables in this file use
+VALVE_FULL_AREA_M2 = 1.0e-6
+#: the control period a loop would run at, s
+HOLD_PERIOD_S = 0.02
+
+
+def hold_band_rows(resolutions=VALVE_RESOLUTIONS, valve_area_m2: float = VALVE_FULL_AREA_M2,
+                   supply_pa: float = SUPPLY_PA, chamber_pa: float = 4.0e5,
+                   clearance_m: float = 2.0e-6, seal_length_m: float = 0.005,
+                   period_s: float = HOLD_PERIOD_S, bore_m: float = BORE_M) -> list:
+    """The band a position loop can hold, which is the valve's resolution and not the sensor's.
+
+    The Limits say a pneumatic axis cannot hold a position without closing the valve, because both
+    chambers are compressible and the load is free to move. Closing it is not the end of the question:
+    a shut cylinder drifts on its seal, and a loop that wants to hold it has to open the valve by
+    enough to make up that leak. The smallest opening it can command is the valve's resolution, and
+    the flow that opening passes moves the piston much faster than the leak does - so the loop cannot
+    sit still, and the band it hunts in is set by that one number.
+
+    Two columns are the answer and one is the control. The leak is what has to be made up; the
+    smallest step is what the loop has to make it up with; the ratio is why it cannot.
+    """
+    area = piston_area_m2(bore_m)
+    leak = seal_leak_m3_s(bore_m, clearance_m, seal_length_m, chamber_pa)
+    leak_speed = leak / area
+    rows = []
+    for res in resolutions:
+        step_area = res * valve_area_m2
+        step_speed = piston_speed_m_s(supply_pa, chamber_pa, step_area, area)
+        rows.append({"resolution": res, "step_area_m2": step_area,
+                     "leak_m3_s": leak, "leak_speed_m_s": leak_speed,
+                     "step_speed_m_s": step_speed,
+                     "step_over_leak": step_speed / leak_speed if leak_speed > 0 else float("inf"),
+                     "band_mm": 1000.0 * step_speed * period_s,
+                     "drift_mm_h": drift_mm_per_h(leak, area)})
+    return rows
+
+
+def hold_band_markdown(rows) -> str:
+    import textwrap
+    out = ["| valve resolution | the area it steps by | the leak it has to make up | that leak as a "
+           "speed | the smallest step as a speed | step over leak | the band in one control period |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.1f%% | %.2e m2 | %.2e m3/s | %.4f mm/s | %.3f mm/s | %.0fx | %.3f mm |" % (
+            100.0 * r["resolution"], r["step_area_m2"], r["leak_m3_s"],
+            1000.0 * r["leak_speed_m_s"], 1000.0 * r["step_speed_m_s"],
+            r["step_over_leak"], r["band_mm"]))
+    out.append("")
+    finest = min(rows, key=lambda r: r["resolution"])
+    coarsest = max(rows, key=lambda r: r["resolution"])
+    out.append(textwrap.fill(
+        "The seal's leak is %.2e m3/s at 2 um and 4 bar, which is %.4f mm/s of piston - %.0f mm an "
+        "hour - and that is what a loop has to make up. The finest valve in the sweep steps by %.2e m2 "
+        "and passes %.3f mm/s through it, which is %.1f of the leak: that one can just about hold, by "
+        "opening less than half the time. Every coarser valve steps by more than the leak - %.0f times "
+        "it at %.1f%% - so its smallest correction is larger than the disturbance it is correcting and "
+        "it cannot hold at all: it steps, waits for the leak to undo the step, and steps back. The "
+        "distance that hunt covers in one %.0f ms control period is %.3f mm at the finest resolution "
+        "and %.2f mm at the coarsest, and none of it is a sensor problem: the position sensor here has "
+        "no noise in it at all." % (
+            finest["leak_m3_s"], 1000.0 * finest["leak_speed_m_s"], finest["drift_mm_h"],
+            finest["step_area_m2"], 1000.0 * finest["step_speed_m_s"], finest["step_over_leak"],
+            [r for r in rows if r["resolution"] == 0.005][0]["step_over_leak"] if any(
+                r["resolution"] == 0.005 for r in rows) else coarsest["step_over_leak"],
+            100.0 * (0.005 if any(r["resolution"] == 0.005 for r in rows) else coarsest["resolution"]),
+            1000.0 * HOLD_PERIOD_S, finest["band_mm"], coarsest["band_mm"]), width=92))
+    return "\n".join(out)
+
+
 def specific_energy_j_per_m3(pressure_pa: float) -> float:
     """What a cubic metre of air at this pressure costs to make, isothermal compression.
 

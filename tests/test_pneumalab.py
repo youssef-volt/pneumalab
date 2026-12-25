@@ -308,6 +308,20 @@ check("and the bleed softens the piston by lowering what the pocket reaches, not
 check("the README quotes the cushion-energy table and the paragraph that reads it",
       A.cushion_energy_markdown(A.cushion_energy_rows()) in readme)
 
+_hold = A.hold_band_rows()
+_by_res = {r["resolution"]: r for r in _hold}
+check("the finest valve in the hold sweep is the only one that steps by less than the leak",
+      _by_res[0.001]["step_over_leak"] < 1.0
+      and all(r["step_over_leak"] > 1.0 for r in _hold if r["resolution"] > 0.001),
+      [(r["resolution"], round(r["step_over_leak"], 2)) for r in _hold])
+check("the step is linear in the valve's resolution and the leak does not move",
+      len({round(r["leak_m3_s"], 20) for r in _hold}) == 1
+      and abs(_by_res[0.01]["step_speed_m_s"] / _by_res[0.001]["step_speed_m_s"] - 10.0) < 1e-9,
+      [_by_res[r]["step_speed_m_s"] for r in (0.001, 0.01)])
+check("the README quotes the hold-band table and the paragraph that reads it",
+      A.hold_band_markdown(_hold).splitlines()[0] in readme
+      and A.hold_band_markdown(_hold).splitlines()[-1] in readme)
+
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
 

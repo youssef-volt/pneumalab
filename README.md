@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 99 checks
+python3 tests/test_pneumalab.py        # 102 checks
 ```
 
 ## Force
@@ -504,6 +504,55 @@ that bottoms out. The bleed rows are the other half of it: opening the bleed low
 pocket reaches (5.00 to 4.75 bar at half a millimetre) and takes a tenth of a joule off what it
 absorbs, so the bleed softens the piston and does not size the cushion.
 
+## What holding a position costs, which is the valve's resolution
+
+The Limits end with the one thing this file has nothing about: no valve command, no position loop,
+and no statement about how a pneumatic axis holds a position - which it cannot do without closing the
+valve, because both chambers are compressible and the load is free to move.
+
+Closing the valve is not the end of it. A shut cylinder drifts on its seal, which the section above
+prices at 1319 mm an hour at a 2 um gap, and a loop that wants to hold the piston has to open the
+valve by enough to make up that leak. The smallest opening it can command is the valve's resolution,
+and the flow that opening passes is a piston speed - so the question is whether the loop's smallest
+correction is smaller than the disturbance. It usually is not.
+
+```bash
+python3 -c "from pneumalab import air as A; print(A.hold_band_markdown(A.hold_band_rows()))"
+```
+```
+<!-- hold_band:start -->
+| valve resolution | the area it steps by | the leak it has to make up | that leak as a speed | the smallest step as a speed | step over leak | the band in one control period |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.1% | 1.00e-09 m2 | 2.95e-07 m3/s | 0.3663 mm/s | 0.189 mm/s | 1x | 0.004 mm |
+| 0.5% | 5.00e-09 m2 | 2.95e-07 m3/s | 0.3663 mm/s | 0.945 mm/s | 3x | 0.019 mm |
+| 1.0% | 1.00e-08 m2 | 2.95e-07 m3/s | 0.3663 mm/s | 1.890 mm/s | 5x | 0.038 mm |
+| 5.0% | 5.00e-08 m2 | 2.95e-07 m3/s | 0.3663 mm/s | 9.450 mm/s | 26x | 0.189 mm |
+| 10.0% | 1.00e-07 m2 | 2.95e-07 m3/s | 0.3663 mm/s | 18.901 mm/s | 52x | 0.378 mm |
+
+The seal's leak is 2.95e-07 m3/s at 2 um and 4 bar, which is 0.3663 mm/s of piston - 1319 mm
+an hour - and that is what a loop has to make up. The finest valve in the sweep steps by
+1.00e-09 m2 and passes 0.189 mm/s through it, which is 0.5 of the leak: that one can just
+about hold, by opening less than half the time. Every coarser valve steps by more than the
+leak - 3 times it at 0.5% - so its smallest correction is larger than the disturbance it is
+correcting and it cannot hold at all: it steps, waits for the leak to undo the step, and
+steps back. The distance that hunt covers in one 20 ms control period is 0.004 mm at the
+finest resolution and 0.38 mm at the coarsest, and none of it is a sensor problem: the
+position sensor here has no noise in it at all.
+<!-- hold_band:end -->
+```
+
+The finest valve in the sweep - a tenth of a percent of a 1 mm port - passes half the leak, so it can
+just about hold by opening less than half the time. Every coarser one steps by more than the leak: 3
+times it at half a percent, 52 times at ten. That loop cannot hold at all; it steps, waits for the
+leak to undo the step, and steps back, and the distance the hunt covers in one control period is the
+band. None of it is a sensor problem - the position sensor here has no noise in it at all - and none
+of it is the seal either: a tighter seal lowers the leak and leaves the step where it is.
+
+What it does not do. The resolution and the full valve area are supplied, and the band is the smallest
+move rather than a simulated limit cycle: there is no spool dynamics, no dead band, no friction
+hysteresis and no controller in this file, so the number to read is the ratio of the step to the leak
+and not the shape of the oscillation.
+
 ## Limits
 
 - **A model, not a machine.** No cylinder, valve or compressor was measured. The bore, rod, stroke,
@@ -551,9 +600,13 @@ absorbs, so the bleed softens the piston and does not size the cushion.
   75% at a quarter - the same numbers on every valve size, because the loss is a function of the area
   ratio alone. What is still absent is a real element's flow curve, which is a measurement and not an
   orifice.
-- **Nothing about control.** No valve command, no position loop, and no statement about how a
-  pneumatic axis holds a position - which it cannot do without closing the valve, because both
-  chambers are compressible and the load is free to move.
+- **Nothing about control, except what holding one costs.** No valve command and no position loop -
+  but the section above says what a loop would be up against (`hold_band_rows`): a shut cylinder
+  drifts on its seal, so the loop has to open the valve by enough to make up the leak, and the smallest
+  opening it can command moves the piston faster than the leak does unless the valve resolves to a
+  tenth of a percent. The band that leaves is 0.004 mm at that resolution and 0.38 mm at ten percent,
+  and it is the valve's number and not the sensor's. What is still absent is any dynamics: no spool,
+  no dead band, no controller, so the limit cycle is not simulated, only the step that sets it.
 
 ## Layout
 

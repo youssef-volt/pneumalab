@@ -555,9 +555,12 @@ def main():
     replace_block("cushion_build", A.cushion_build_markdown(build))
     cushion_energy = A.cushion_energy_rows()
     replace_block("cushion_energy", A.cushion_energy_markdown(cushion_energy))
+    hold = A.hold_band_rows()
+    replace_block("hold_band", A.hold_band_markdown(hold))
     (RES / "bench.json").write_text(json.dumps(
         {"force": force, "spring": spring, "flow": flow, "energy": energy,
          "friction": fric, "polytropic": poly, "two_chamber": two, "silencer": sil,
+         "hold_band": hold,
          "cushion_build": build, "cushion_energy": cushion_energy}, indent=1))
     page(force, spring, hose, flow, energy, fric, poly, two, leak, build)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
