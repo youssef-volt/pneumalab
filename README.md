@@ -1,5 +1,9 @@
 # Pneumalab
 
+<p align="center">
+  <img alt="ci" src="https://github.com/youssef-volt/pneumalab/actions/workflows/ci.yml/badge.svg">
+</p>
+
 An air cylinder and the valve that feeds it. The force is the same as any fluid's and nothing else is:
 the air's spring is the pressure it happens to be at, the valve chokes above a pressure ratio of 0.53,
 and the air itself is the expensive part of the machine. Nothing here was measured - the bore, the
@@ -10,6 +14,11 @@ of them is a number you supply.
 python3 bench.py                       # every table below, and the page
 python3 tests/test_pneumalab.py        # 105 checks
 ```
+
+The workflow in `.github/workflows/ci.yml` runs both of those on every push: it deletes `results/` and
+`docs/`, rebuilds them, requires the README and the page back byte for byte and `results/bench.json`
+back to a relative 1e-9, then runs the 105 checks. The badge above is that run. Nothing to install:
+standard library only.
 
 ## Force
 

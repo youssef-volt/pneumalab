@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rebuild-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # nothing to install: the bench and the checks are standard library only
+      - name: the committed tables and page are what this code produces
+        run: |
+          cp results/bench.json /tmp/committed-bench.json
+          rm -rf results docs
+          python bench.py
+          git status --short -- README.md docs
+          test -z "$(git status --short -- README.md docs)"
+          python tools/check_committed.py /tmp/committed-bench.json results/bench.json --rtol 1e-9
+      - name: the checks
+        run: python tests/test_pneumalab.py
