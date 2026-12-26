@@ -8,7 +8,7 @@ of them is a number you supply.
 
 ```bash
 python3 bench.py                       # every table below, and the page
-python3 tests/test_pneumalab.py        # 102 checks
+python3 tests/test_pneumalab.py        # 105 checks
 ```
 
 ## Force
@@ -552,6 +552,34 @@ What it does not do. The resolution and the full valve area are supplied, and th
 move rather than a simulated limit cycle: there is no spool dynamics, no dead band, no friction
 hysteresis and no controller in this file, so the number to read is the ratio of the step to the leak
 and not the shape of the oscillation.
+
+## A single rod, which makes the cylinder two cylinders
+
+The Limits say there is no differential cylinder. The rod takes its share of the bore out of the
+retract side, so the same valve gives less force and more speed in one direction than the other, and
+both changes are the same number - the area ratio, which is the square of the diameter ratio:
+
+    A_rod_side / A_bore = 1 - (d_rod / d_bore)^2
+
+```bash
+python3 -c "from pneumalab import air; print(air.differential_markdown(air.differential_rows()))"
+```
+```
+<!-- differential:start -->
+| supply (bar) | extend force (N) | retract force (N) | force ratio | extend speed (mm/s) | retract speed (mm/s) | speed ratio | the area ratio |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 79 | 68 | 0.859 | 198 | 230 | 1.164 | 0.859 |
+| 4 | 240 | 206 | 0.859 | 198 | 230 | 1.164 | 0.859 |
+| 6 | 401 | 345 | 0.859 | 198 | 230 | 1.164 | 0.859 |
+
+The rod's share of the bore is one number and it does two opposite things: the retract side
+makes 86% of the extend force at the same supply and runs 16% faster, because the same
+volume flow has that much less area to fill. Both ratios are the area ratio, 0.859 here, and
+it is the square of the diameter ratio rather than the ratio itself - a 12 mm rod in a 32 mm
+bore is 0.86, and a 16 mm rod in the same bore would be 0.75. So a cylinder is specified
+twice, and the table is the same table read in two directions.
+<!-- differential:end -->
+```
 
 ## Limits
 

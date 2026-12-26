@@ -412,7 +412,16 @@ def replace_block(name, text):
 
 
 def to_html(md):
-    rows = [l for l in md.strip().splitlines() if l.strip()]
+    #: the table ends at the first line that is not a row: a paragraph after it is prose for the
+    #: README, and letting it through puts paragraphs into the page as table rows - which the check
+    #: that every <tr> has more than one cell catches, and caught here on 26 December
+    rows = []
+    for line in md.strip().splitlines():
+        if not line.strip():
+            continue
+        if not line.startswith("|"):
+            break
+        rows.append(line)
     out = ["<table><thead><tr>"]
     for cell in rows[0].strip("|").split("|"):
         out.append("<th>%s</th>" % cell.strip())
@@ -426,7 +435,7 @@ def to_html(md):
     return "".join(out)
 
 
-def page(force, spring, hose, flow, energy, fric, poly, two, leak, build=None):
+def page(force, spring, hose, flow, energy, fric, poly, two, leak, build=None, diff=None):
     DOCS.mkdir(exist_ok=True)
     css = ("body{font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem;"
            "line-height:1.5;color:#16181d}h1{font-size:1.6rem}h2{font-size:1.1rem;margin-top:2rem}"
@@ -453,6 +462,9 @@ def page(force, spring, hose, flow, energy, fric, poly, two, leak, build=None):
             to_html(A.cushion_markdown(A.cushion_rows())),
             "<h2>Whether the pocket builds that pressure in time</h2>",
             to_html(A.cushion_build_table(build if build is not None else A.cushion_build_rows()))]
+    if diff:
+        html.append("<h2>A single rod, which makes the cylinder two cylinders</h2>")
+        html.append(to_html(A.differential_markdown(diff)))
     (DOCS / "index.html").write_text("\n".join(html) + "\n")
 
 
@@ -562,7 +574,9 @@ def main():
          "friction": fric, "polytropic": poly, "two_chamber": two, "silencer": sil,
          "hold_band": hold,
          "cushion_build": build, "cushion_energy": cushion_energy}, indent=1))
-    page(force, spring, hose, flow, energy, fric, poly, two, leak, build)
+    diff = A.differential_rows()
+    replace_block("differential", A.differential_markdown(diff))
+    page(force, spring, hose, flow, energy, fric, poly, two, leak, build, diff)
     print(force_markdown(force)); print(); print(spring_markdown(spring)); print()
     print(flow_markdown(flow)); print(); print(energy_markdown(energy)); print()
     print(A.cushion_build_markdown(build)); print(); print(A.cushion_energy_markdown(cushion_energy)); print()

@@ -135,6 +135,64 @@ VALVE_FULL_AREA_M2 = 1.0e-6
 HOLD_PERIOD_S = 0.02
 
 
+#: the supply pressures the differential section sweeps, Pa
+DIFF_SUPPLY_PA = (2.0e5, 4.0e5, 6.0e5)
+
+
+def differential_rows(supplies=DIFF_SUPPLY_PA, bore_m: float = BORE_M, rod_m: float = ROD_M,
+                      valve_area_m2: float = VALVE_FULL_AREA_M2, back_pa: float = 1.013e5) -> list:
+    """What a single rod costs: the same valve gives a different force and a different speed each way.
+
+    The Limits say there is no differential cylinder, and this is what the difference is. The bore side
+    has ``A_bore`` of area and the rod side has ``A_bore - A_rod``, so at the same supply the rod side
+    makes less force by exactly the rod's share of the area and runs faster by the same factor,
+    because the same volume flow has less area to fill. The two ratios are one number:
+
+        A_rod_side / A_bore = 1 - (d_rod / d_bore)^2
+
+    so the control is the row with no rod: at ``rod_m = 0`` the two columns have to agree to the last
+    digit, and the asymmetry has to be the square of the diameter ratio and nothing else.
+    """
+    a_ext = piston_area_m2(bore_m, 0.0)
+    a_ret = piston_area_m2(bore_m, rod_m)
+    rows = []
+    for supply in supplies:
+        f_ext = force_n(supply - back_pa, a_ext)
+        f_ret = force_n(supply - back_pa, a_ret)
+        v_ext = piston_speed_m_s(supply, back_pa, valve_area_m2, a_ext)
+        v_ret = piston_speed_m_s(supply, back_pa, valve_area_m2, a_ret)
+        rows.append({"supply_pa": supply, "extend_force_n": f_ext, "retract_force_n": f_ret,
+                     "force_ratio": f_ret / f_ext if f_ext else None,
+                     "extend_speed_mm_s": 1000.0 * v_ext, "retract_speed_mm_s": 1000.0 * v_ret,
+                     "speed_ratio": v_ret / v_ext if v_ext else None,
+                     "area_ratio": a_ret / a_ext})
+    return rows
+
+
+def differential_markdown(rows) -> str:
+    import textwrap
+    out = ["| supply (bar) | extend force (N) | retract force (N) | force ratio "
+           "| extend speed (mm/s) | retract speed (mm/s) | speed ratio | the area ratio |",
+           "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for r in rows:
+        out.append("| %.0f | %.0f | %.0f | %.3f | %.0f | %.0f | %.3f | %.3f |"
+                   % (r["supply_pa"] / 1e5, r["extend_force_n"], r["retract_force_n"],
+                      r["force_ratio"], r["extend_speed_mm_s"], r["retract_speed_mm_s"],
+                      r["speed_ratio"], r["area_ratio"]))
+    out.append("")
+    first = rows[0]
+    out.append(textwrap.fill(
+        "The rod's share of the bore is one number and it does two opposite things: the retract side "
+        "makes %.0f%% of the extend force at the same supply and runs %.0f%% faster, because the same "
+        "volume flow has that much less area to fill. Both ratios are the area ratio, %.3f here, and "
+        "it is the square of the diameter ratio rather than the ratio itself - a 12 mm rod in a 32 mm "
+        "bore is 0.86, and a 16 mm rod in the same bore would be 0.75. So a cylinder is specified "
+        "twice, and the table is the same table read in two directions."
+        % (100.0 * first["force_ratio"], 100.0 * (first["speed_ratio"] - 1.0), first["area_ratio"]),
+        width=92))
+    return "\n".join(out)
+
+
 def hold_band_rows(resolutions=VALVE_RESOLUTIONS, valve_area_m2: float = VALVE_FULL_AREA_M2,
                    supply_pa: float = SUPPLY_PA, chamber_pa: float = 4.0e5,
                    clearance_m: float = 2.0e-6, seal_length_m: float = 0.005,

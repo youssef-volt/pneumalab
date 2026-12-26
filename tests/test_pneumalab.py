@@ -322,7 +322,23 @@ check("the README quotes the hold-band table and the paragraph that reads it",
       A.hold_band_markdown(_hold).splitlines()[0] in readme
       and A.hold_band_markdown(_hold).splitlines()[-1] in readme)
 
+print("all %d checks passed" % ran[0])
+
+_same = A.differential_rows(rod_m=0.0)
+check("no rod means no difference: the two directions agree to the last digit",
+      all(abs(r["force_ratio"] - 1.0) < 1e-12 and abs(r["speed_ratio"] - 1.0) < 1e-12 for r in _same))
+_diff = A.differential_rows()
+_expected = 1.0 - (A.ROD_M / A.BORE_M) ** 2
+check("the differential is the diameter ratio squared, in force and as its inverse in speed",
+      all(abs(r["area_ratio"] - _expected) < 1e-12
+          and abs(r["force_ratio"] - _expected) < 1e-12
+          and abs(r["speed_ratio"] - 1.0 / _expected) < 1e-9 for r in _diff), _diff[0])
+check("the README quotes the differential table, row for row",
+      all(line in readme for line in A.differential_markdown(_diff).splitlines()
+          if line.startswith("|")))
+
+#: the count guard is the last thing in the file on purpose: above the last check it counts only what
+#: has already run, and three checks added below it on 26 December went uncounted until it moved.
 check("the README states the number of checks this file runs",
       ("%d checks" % (ran[0] + 1)) in readme, ran[0] + 1)
-
 print("all %d checks passed" % ran[0])
